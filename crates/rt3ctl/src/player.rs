@@ -41,6 +41,7 @@
 mod bank;
 mod branch;
 mod buyout;
+mod choices;
 mod double;
 mod first;
 mod handed;
@@ -49,11 +50,13 @@ mod joined;
 pub(crate) mod kept;
 mod makers;
 pub(crate) mod mirrored;
+mod month;
 mod places;
 mod services;
 pub mod shunned;
 mod sight;
 mod stops;
+pub mod together;
 mod wire;
 mod works;
 
@@ -85,6 +88,7 @@ use serde_json::{json, Value};
 use sight::Sight;
 pub(crate) use sight::{BOT_OTHERS, BOT_VERSION};
 use std::time::{Duration, Instant};
+use together::Area;
 
 /// Read-only inputs for additional monthly policies. No RNG state or hidden events.
 pub struct Observation {
@@ -320,6 +324,43 @@ impl Plan {
     }
 }
 
+/// What the company has to grow with in a month.
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    most: f64,
+    /// What is put by for the goal's work, and may be used by what brings it back in time.
+    lent: f64,
+    /// The years that are left.
+    left: f64,
+    /// The goal asks for cash.
+    cash: bool,
+    /// With all the trains that one person looks after: the one that has to go for another, and
+    /// what it brought.
+    least: Option<(usize, f64)>,
+}
+
+impl Room {
+    fn least_brought(&self) -> f64 {
+        self.least.map_or(0.0, |(_, brought)| brought.max(0.0))
+    }
+
+    /// Whether what a plan costs is there and comes back in time.
+    fn in_time(&self, plan: &Plan) -> bool {
+        let gain = plan.net / plan.cost;
+        let back = plan.net * (self.left - 0.5) * 0.5 > plan.cost;
+        if plan.cost > self.most && !back {
+            return false;
+        }
+        if plan.joined && plan.net < WORTH_A_TRAIN {
+            return false;
+        }
+        match self.cash {
+            true => gain > 0.12 && back,
+            false => gain > 0.12 && self.left > 1.5,
+        }
+    }
+}
+
 /// Capture the best unchosen plan using the same ordering as the selection.
 fn best_investment(
     plans: impl Iterator<Item = Plan>,
@@ -349,13 +390,14 @@ type Trip = ([usize; 2], String, i32, usize, u64);
 /// How the trains on sale this month would go over the lines between towns, by the place of
 /// the locomotive in the list and of the number of cars: one look a line in place of one a
 /// train. All comes from [`Player::runs`], and is empty where that was not asked yet.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Rows {
     /// The locomotives on sale, the numbers of cars and the bits of what each weighs.
     of: (Vec<String>, Vec<usize>, u64),
     lines: HashMap<[usize; 2], Vec<Option<(f64, f64)>>>,
 }
 
+#[derive(Clone)]
 struct Player {
     session: Session,
     /// What went before this session, where the game goes on from one save to the next.
@@ -406,9 +448,9 @@ struct Player {
     haul: stops::Haul,
     /// The game, and how many decisions were told, before houses were taken down for the last
     /// line, where that may have to be taken back.
-    before_houses: Option<(Box<Session>, usize)>,
+    before_houses: Option<(Rc<Session>, usize)>,
     /// The same before whatever is tried now, where an undo may be refused.
-    before_trial: Option<(Box<Session>, usize)>,
+    before_trial: Option<(Rc<Session>, usize)>,
     /// What is on sale this month.
     offers: Vec<Offer>,
     /// What track has cost, and the straight distance it was laid over.
@@ -481,6 +523,10 @@ struct Player {
     /// What of the railway the map had no train used at the last two quarters' ends, the
     /// older one first.
     idle: [BTreeSet<idle::Thing>; 2],
+    /// The lines that a person laid for which it looked for a train, each once.
+    tried_lines: BTreeSet<[usize; 2]>,
+    /// What it knows of somebody who plays along (`together.rs`); nothing when it plays alone.
+    beside: together::Beside,
 }
 
 /// Plays a scenario of the installation from its first day.
@@ -962,27 +1008,35 @@ impl Player {
             rows: RefCell::default(),
             wires: RefCell::default(),
             idle: Default::default(),
+            tried_lines: BTreeSet::new(),
+            beside: together::Beside::default(),
         }
+    }
+
+    /// The bot that is in use, as [`bot`] plays it.
+    fn in_use(session: Session, style: Style) -> Player {
+        let start = session.date().map_or(0, |date| date.year as i32);
+        let mut player = Player::new(session, style, start);
+        player.trace = true;
+        player.visible_only = true;
+        player.visible_objectives = true;
+        player.sight = Some(Sight::new(player.towns.len()));
+        player.play_as(BOT_VERSION);
+        player
     }
 
     /// The company by year, and how the goal stood in the last month before it
     /// was decided.
     fn run(&mut self, mut options: Options<'_>) -> (Vec<Year>, Vec<(String, bool)>) {
-        self.answer();
         let scripted = options.controller.is_none();
-        if scripted {
-            if options.handed {
-                self.know_its_stations();
-            }
-            self.look_round();
-            self.look_at_the_sea();
+        match scripted {
+            true => self.start(options.handed),
+            false => self.answer(),
         }
         // One that is handed over begins on any day, and its months turn with the game's.
         let whole = u64::from(self.session.rules().ticks_per_month);
         let mut left = whole;
-        let mut finished = BTreeSet::new();
         if options.handed {
-            self.take_it_over();
             left = mirrored::to_the_month(&self.session);
         }
         let mut years: Vec<Year> = Vec::new();
@@ -1020,13 +1074,11 @@ impl Player {
                 }
             } else {
                 if options.handed {
-                    self.look_at_engines();
-                    self.look_at_stations();
-                    self.know_its_land();
+                    self.look_at_what_is_handed();
                     self.send_who_stands();
-                    self.finish_the_lines(&mut finished);
+                    self.finish_the_lines();
                 }
-                self.manage(options.ordinary);
+                self.work_a_month(options.ordinary);
                 if options.anew {
                     self.begin_anew();
                 }
@@ -1075,6 +1127,19 @@ impl Player {
         (years, steps)
     }
 
+    /// The first look of all, at a game or at what is handed over.
+    fn start(&mut self, handed: bool) {
+        self.answer();
+        if handed {
+            self.know_its_stations();
+        }
+        self.look_round();
+        self.look_at_the_sea();
+        if handed {
+            self.take_it_over();
+        }
+    }
+
     /// Puts a bot in its place that knows what it wrote down and no more. Only what it was told
     /// to be, and what it wrote for others, goes with it.
     fn begin_anew(&mut self) {
@@ -1103,12 +1168,15 @@ impl Player {
         again.diary = std::mem::take(&mut self.diary);
         again.decisions = std::mem::take(&mut self.decisions);
         again.simulation = self.simulation;
+        again.tried_lines = std::mem::take(&mut self.tried_lines);
+        again.beside = std::mem::take(&mut self.beside);
         *self = again;
     }
 
     /// Makes what a merger brought the player's own.
     fn take_over_trains(&mut self) {
-        let known = self.services.iter().map(|one| one.train).collect();
+        let known = self.services.iter().map(|one| one.train);
+        let known = known.chain(self.beside.trains.iter().copied()).collect();
         let mut new = taken_over(&self.session, &mut self.towns, &known);
         for one in &mut new {
             one.since = self.now();
@@ -1164,7 +1232,10 @@ impl Player {
                 .preferred_answer
                 .as_deref()
                 .and_then(|words| find_answer(shown, words));
-            let answer = if self.visible_only {
+            let said = self.beside.said.get(&event.id).copied();
+            let answer = if let Some(said) = said {
+                said
+            } else if self.visible_only {
                 preferred.unwrap_or(1)
             } else {
                 let costs = |list: &EffectList| {
@@ -1174,7 +1245,9 @@ impl Player {
                 let mut lists = event.effects.iter().take(asked.answers);
                 lists.position(|list| !costs(list)).unwrap_or(0) + 1
             };
+            let question = said.is_none().then(|| together::Question::of(asked));
             let (event, answers) = (event.id, asked.answers);
+            self.beside.asked.extend(question);
             let order = SessionOrder::AnswerChoice { event, answer };
             self.submit(order).expect("an answer of the open question");
             let why = if self.visible_only && preferred.is_some() {
@@ -1344,7 +1417,8 @@ impl Player {
             true => self.session.size_for_town(self.towns[town].at),
             false => None,
         };
-        let most = most.unwrap_or_default();
+        let wish = self.beside.wish.as_ref().and_then(|wish| wish.size);
+        let most = wish.or(most).unwrap_or_default();
         let can = |size: &StationSize| {
             let price = self.session.station_price(*size).unwrap_or(0.0);
             *size <= most && price <= spare.min(self.session.player().cash)
@@ -1423,7 +1497,7 @@ impl Player {
 
     /// Something is tried now that may have to be taken back.
     fn try_from_here(&mut self) {
-        let trial = || (Box::new(self.session.clone()), self.decisions.len());
+        let trial = || (Rc::new(self.session.clone()), self.decisions.len());
         self.before_trial = self.branches_off.then(trial);
     }
 
@@ -1749,6 +1823,10 @@ impl Player {
                 [0, 1].map(|end| load(waits[end].clone(), cars, asked));
             let offers = self.offers.iter().enumerate();
             let offers = offers.filter(|(_, offer)| self.can_run(offer, ends));
+            let wish = self.beside.wish.as_ref();
+            let wish = wish.and_then(|wish| wish.locomotive.as_deref());
+            let offers =
+                offers.filter(move |(_, offer)| wish.is_none_or(|name| name == offer.name));
             offers.map(move |(engine, _)| {
                 let (trips, costs) = self.trips_by(ends, length, engine, (place, cars));
                 let gains = if self.by_account() {
@@ -1872,6 +1950,9 @@ impl Player {
 
     /// The numbers of cars it thinks about.
     fn trains_of(&self) -> Vec<usize> {
+        if let Some(cars) = self.beside.wish.as_ref().and_then(|wish| wish.cars) {
+            return vec![cars];
+        }
         if self.session.has_pull() && self.style.cars.is_none() {
             TRAINS_OF.to_vec()
         } else {
@@ -2113,6 +2194,7 @@ impl Player {
                 let away = distance(self.towns[a].at, self.towns[b].at);
                 if !self.open([a, b])
                     || !self.allowed([a, b])
+                    || self.refuses([a, b])
                     || !(1_000.0..farthest).contains(&away)
                 {
                     continue;
@@ -2300,7 +2382,7 @@ impl Player {
                 before.tick(),
                 "no day passes on a copy"
             );
-            self.session = *before;
+            self.session = Rc::unwrap_or_clone(before);
             self.decisions.truncate(told);
             self.forget_lost_stations();
             return;
@@ -2495,7 +2577,15 @@ impl Player {
             self.note(format!("laid {names} for ${:.0}K", cost / 1_000.0));
         }
         let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
+        let cargo = asked.as_ref().map(|one| one.0.clone());
         let sent = self.run_train(&train, asked);
+        self.beside.did = Some(together::Deed::line(
+            Plan {
+                joined: plan.joined,
+                ..train
+            },
+            cargo,
+        ));
         if sent && !plan.joined {
             self.tell_of_first_line(&train, before);
             self.tell_of_line(&train);
@@ -2504,74 +2594,6 @@ impl Player {
             self.note(format!("another train from {names}"));
         }
         sent
-    }
-
-    /// One month's decisions.
-    fn manage(&mut self, ordinary: bool) {
-        self.look_at_engines();
-        self.serve_the_trains();
-        self.note_who_waits();
-        self.look_at_stations();
-        // The news said that a country is open now, or closed.
-        if self.access() != self.held {
-            self.apart.clear();
-            self.look_round();
-        }
-        // Without a goal it plays to earn.
-        let (goal, left) = if ordinary {
-            let goal = Goal {
-                objective: "Highest personal net worth".into(),
-                wants: vec![Want {
-                    what: What::NetWorth(i64::MAX),
-                    done: false,
-                }],
-                ..Goal::default()
-            };
-            (
-                goal,
-                f64::from(
-                    self.session
-                        .rules()
-                        .months
-                        .saturating_sub(self.session.month()),
-                ) / 12.0,
-            )
-        } else {
-            let goal = goal_to_play(&self.session).unwrap_or_default();
-            let left = self.years_left(&goal);
-            (goal, left)
-        };
-        self.look_at_the_map();
-        self.buy_rights(&goal, left);
-        self.kept_back = 0;
-        self.note_what_it_may_lay();
-        let offered = self.work_on_offers();
-        let saving = offered + self.work_for_the_goal(&goal, left);
-        self.feed_the_works(&goal);
-        if self.month().is_multiple_of(3) {
-            self.move_poor_trains(left);
-        }
-        if self.month() % 12 == 6 && self.session.has_pull() {
-            self.renew(left);
-        }
-        self.give_up_what_is_idle(&goal, left);
-        let saving = saving + self.buy_companies(&goal, left);
-        self.borrow(left, &goal.objective);
-        let mut grew = false;
-        for _ in 0..4 {
-            if !self.grow(&goal, left, saving) {
-                break;
-            }
-            grew = true;
-        }
-        self.lay_second_tracks(left, saving);
-        self.hang_the_wire(left, saving);
-        let idle = !grew && self.month() > 12;
-        self.buy_industry(&goal, left, saving, idle);
-        self.buy_votes(&goal);
-        self.look_after_the_money(&goal, left, saving, idle);
-        self.sell_bad_industry(&goal);
-        self.let_lay.0 = self.session.track_left();
     }
 
     /// The years to the date the medal is given on, or could be given last. One that is given
@@ -2675,43 +2697,43 @@ impl Player {
         keep
     }
 
-    /// Does what the goal asks beyond money, and says how many dollars are to be
+    /// Does what one condition of the goal asks beyond money, and says how many dollars are to be
     /// kept for it.
-    fn work_for_the_goal(&mut self, goal: &Goal, left: f64) -> f64 {
-        let mut keep: f64 = 0.0;
-        // The railway earns first, unless there is no time for that.
-        let early = self.month() < 36 && left > 12.0;
-        for (index, want) in goal.wants.iter().enumerate() {
-            if want.done {
-                self.release(goal, index);
-                continue;
-            }
-            match &want.what {
-                What::Line(towns) => {
-                    let ends = towns.each_ref().map(|name| self.town(name));
-                    if let [Some(a), Some(b)] = ends {
-                        keep += self.work_on_line([a, b], left);
-                    }
-                }
-                What::Joined { place, territory } => {
-                    if let Some(ends) = self.joining(place, *territory) {
-                        keep += self.work_on_line(ends, left);
-                    }
-                }
-                What::Towns(count) => keep += self.work_on_towns(*count, left),
-                What::Track(miles) => keep += self.work_on_track(*miles, left),
-                What::Loads {
-                    count,
-                    now,
-                    cargo: Some(cargo),
-                    at,
-                } if !early => {
-                    keep += self.work_on_loads(index, [*count, *now], cargo, *at, left);
-                }
-                _ => {}
-            }
+    fn work_for_the_goal(&mut self, goal: &Goal, index: usize, left: f64) -> f64 {
+        let want = &goal.wants[index];
+        if want.done {
+            self.release(goal, index);
+            return 0.0;
         }
-        keep
+        match &want.what {
+            What::Line(towns) => {
+                let ends = towns.each_ref().map(|name| self.town(name));
+                match ends {
+                    [Some(a), Some(b)] => self.work_on_line([a, b], left),
+                    _ => 0.0,
+                }
+            }
+            What::Joined { place, territory } => {
+                let ends = self.joining(place, *territory);
+                ends.map_or(0.0, |ends| self.work_on_line(ends, left))
+            }
+            What::Towns(count) => self.work_on_towns(*count, left),
+            What::Track(miles) => self.work_on_track(*miles, left),
+            What::Loads {
+                count,
+                now,
+                cargo: Some(cargo),
+                at,
+            } if !self.earns_first(left) => {
+                self.work_on_loads(index, [*count, *now], cargo, *at, left)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The railway earns before it hauls for the goal, unless there is no time for that.
+    fn earns_first(&self, left: f64) -> bool {
+        self.month() < 36 && left > 12.0
     }
 
     /// Lets the trains for a cargo go once no part of the goal asks for it any more.
@@ -2861,6 +2883,9 @@ impl Player {
             let Some(hop) = next.or(hops.first()) else {
                 return 0.0;
             };
+            if self.refuses(*hop) {
+                return 0.0;
+            }
             let rest = self.rest_of(&hops, &chains);
             // A right that is not for sale: as where no way is found, nothing is saved for it.
             if !rest.is_finite() {
@@ -3060,6 +3085,10 @@ impl Player {
         false
     }
 
+    fn note_what_came(&mut self, index: usize, now: i64) {
+        self.came.entry(index).or_default().push(now as f64);
+    }
+
     /// Puts trains where the cargo that is asked for goes, until enough of it
     /// should arrive in time: what came in the last year, and what the trains
     /// sent since should bring.
@@ -3071,8 +3100,8 @@ impl Player {
         at: Option<(Way, i32)>,
         left: f64,
     ) -> f64 {
-        let came = self.came.entry(index).or_default();
-        came.push(now as f64);
+        self.note_what_came(index, now);
+        let came = &self.came[&index];
         let year = came.len().saturating_sub(13);
         let last_year = now as f64 - came[year];
         let tick = self.now();
@@ -3219,9 +3248,9 @@ impl Player {
         let _ = self.order(SessionOrder::RetireTrain { train });
     }
 
-    /// The best thing to put money into, if there is one. `keep` dollars are
-    /// kept for the goal.
-    fn grow(&mut self, goal: &Goal, left: f64, keep: f64) -> bool {
+    /// What may be spent to grow, and what has to come of it; `None` where nothing can. `keep`
+    /// dollars are kept for the goal.
+    fn room_to_grow(&self, goal: &Goal, left: f64, keep: f64) -> Option<Room> {
         let wanted = |test: &dyn Fn(&What) -> Option<i64>| {
             goal.wants
                 .iter()
@@ -3244,30 +3273,37 @@ impl Player {
         // of the train that earns least.
         let full = self.services.len() >= self.most_trains();
         let least = self.least().filter(|_| full);
-        if full && least.is_none() {
-            return false;
-        }
-        let least_brought = least.map_or(0.0, |(_, brought)| brought.max(0.0));
-        let in_time = move |plan: &Plan| {
-            let gain = plan.net / plan.cost;
-            let back = plan.net * (left - 0.5) * 0.5 > plan.cost;
-            if plan.cost > most && !back {
-                return false;
-            }
-            if plan.joined && plan.net < WORTH_A_TRAIN {
-                return false;
-            }
-            match cash {
-                Some(_) => gain > 0.12 && back,
-                None => gain > 0.12 && left > 1.5,
-            }
-        };
+        (!full || least.is_some()).then_some(Room {
+            most,
+            lent,
+            left,
+            cash: cash.is_some(),
+            least,
+        })
+    }
+
+    /// Every line and further train that is worth it.
+    fn growing_plans(&self, room: Room) -> Vec<Plan> {
         let trains = self.services.len() as f64;
-        let room = self.track_length() / 1_500.0;
-        let plans = self.plans(most + lent, None, None).into_iter();
-        let plans = plans.filter(in_time);
-        let plans = plans.filter(|plan| !plan.joined || trains < room);
+        let most_trains = self.track_length() / 1_500.0;
+        let (full, least_brought) = (room.least.is_some(), room.least_brought());
+        let plans = self.plans(room.most + room.lent, None, None).into_iter();
+        let plans = plans.filter(|plan| room.in_time(plan));
+        let plans = plans.filter(|plan| !plan.joined || trains < most_trains);
         let plans = plans.filter(|plan| !full || !plan.joined && plan.net > 2.5 * least_brought);
+        plans.collect()
+    }
+
+    /// The best thing to put money into, if there is one. `keep` dollars are
+    /// kept for the goal.
+    fn grow(&mut self, goal: &Goal, left: f64, keep: f64) -> bool {
+        let Some(room) = self.room_to_grow(goal, left, keep) else {
+            return false;
+        };
+        let (most, least, least_brought) = (room.most, room.least, room.least_brought());
+        let full = least.is_some();
+        let in_time = move |plan: &Plan| room.in_time(plan);
+        let plans = self.growing_plans(room).into_iter();
         let (best, alternative) = best_investment(plans, self.trace && self.visible_objectives);
         let line = best.as_ref().map_or(0.0, Plan::return_per_dollar);
         if self.stop_at_works(line, most, left, full.then_some(least_brought)) {

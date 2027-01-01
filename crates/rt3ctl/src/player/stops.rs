@@ -17,7 +17,7 @@ use engine::session::{IndustryView, Session, SessionOrder, StationSize};
 use engine::track::{distance, nearest_on_segment, WorldPoint, TERRAIN_CELL_UNITS};
 use serde_json::{json, Value};
 
-use super::{lots, Plan, Player, Town};
+use super::{lots, together, Plan, Player, Town};
 
 /// *Declared*: so far from its track an industry may lie.
 const BY_THE_TRACK: f64 = 9.0 * TERRAIN_CELL_UNITS;
@@ -34,18 +34,18 @@ const TOLD: u64 = 720;
 #[derive(Debug, Clone)]
 pub(super) struct Stop {
     order: SessionOrder,
-    at: WorldPoint,
-    works: usize,
-    name: String,
+    pub(super) at: WorldPoint,
+    pub(super) works: usize,
+    pub(super) name: String,
     owned: bool,
     /// The station at the other end of the train's way, and the plan of that train. Its first end
     /// or its second is the stop.
-    plan: Plan,
+    pub(super) plan: Plan,
     /// What station and train cost, and what is left of a year.
-    cost: f64,
-    net: f64,
-    cargo: String,
-    out: bool,
+    pub(super) cost: f64,
+    pub(super) net: f64,
+    pub(super) cargo: String,
+    pub(super) out: bool,
     /// The loads of it that lie there and come in a year, and what one gains.
     lies: f64,
     a_year: f64,
@@ -115,14 +115,12 @@ impl Player {
         if self.stops.0 != Some(month) {
             self.stops = (Some(month), self.find_stops());
         }
-        let good = |one: &Stop| {
-            let back = one.net * (left - 0.5) * 0.5 > one.cost;
-            let better = least.is_none_or(|least| one.net > 2.5 * least);
-            one.cost <= most && back && better && one.rate() >= line.max(WORTH_A_YEAR)
+        let good = |bot: &Player, one: &Stop| {
+            bot.is_good_stop(one, most, left, least) && one.rate() >= line.max(WORTH_A_YEAR)
         };
         let worth = |one: &Stop| one.rate() * if one.owned { OWN } else { 1.0 };
         while let Some(best) = (0..self.stops.1.len())
-            .filter(|nth| good(&self.stops.1[*nth]))
+            .filter(|nth| good(self, &self.stops.1[*nth]))
             .max_by(|a, b| worth(&self.stops.1[*a]).total_cmp(&worth(&self.stops.1[*b])))
         {
             let stop = self.stops.1.remove(best);
@@ -139,6 +137,34 @@ impl Player {
             }
         }
         false
+    }
+
+    fn is_good_stop(&self, one: &Stop, most: f64, left: f64, least: Option<f64>) -> bool {
+        let back = one.net * (left - 0.5) * 0.5 > one.cost;
+        let better = least.is_none_or(|least| one.net > 2.5 * least);
+        let refused = self.beside.refused.place(one.at);
+        one.cost <= most && back && better && !refused && one.rate() >= WORTH_A_YEAR
+    }
+
+    /// Those that it weighed this month and that are worth it, whether a line is worth more or not.
+    pub(super) fn good_stops(&self, most: f64, left: f64, least: Option<f64>) -> Vec<Stop> {
+        let now = self.stops.0 == Some(self.month());
+        let stops = self.stops.1.iter().filter(|_| now);
+        let good = stops.filter(|one| self.is_good_stop(one, most, left, least));
+        good.cloned().collect()
+    }
+
+    /// The same stop with the train that somebody wants for it.
+    pub(super) fn weigh_again(&mut self, stop: &Stop) -> Option<Stop> {
+        let works = self.session.industry(stop.works)?;
+        self.look_at_rows();
+        self.weigh_stop(&works, stop.order.clone(), stop.at)
+    }
+
+    /// Builds one of them, whichever somebody chose.
+    pub(super) fn take_stop(&mut self, stop: &Stop) -> bool {
+        self.stops.1.retain(|one| one.works != stop.works);
+        self.build_stop(stop)
     }
 
     /// Every industry by its track that a station there would be worth.
@@ -335,6 +361,7 @@ impl Player {
             true => format!("brings {cargo} from {whose} {} to {other}", stop.name),
             false => format!("brings {cargo} from {other} to {whose} {}", stop.name),
         });
+        self.beside.did = Some(together::Deed::Stop(stop.clone()));
         self.told_stops.push(Told {
             town: new,
             name: stop.name.clone(),

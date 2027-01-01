@@ -1,0 +1,1444 @@
+//! The bot and a person play one company together (#776): the bot proposes, the person takes,
+//! changes or refuses, gives orders of their own, and lets it go on.
+//!
+//! The month is a list of steps (`month.rs`). Before a step the bot does it by itself on a copy
+//! of all it knows. What that ordered is the first choice, and where nothing was ordered nothing
+//! is asked. Who takes the first choice gets that very copy, so that a game in which every first
+//! choice is taken is the bot's own game, order for order.
+//!
+//! Beside it stand choices of another kind, each tried on a copy too: what the game would refuse
+//! is not shown. All forecasts are the bot's own.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use engine::money::Deal;
+use engine::session::{Asked, Outcome, Session, SessionOrder, StationSize};
+use engine::track::WorldPoint;
+
+use super::month::{Month, Step};
+use super::shunned::{self, Shunned, Shuns};
+use super::stops::Stop;
+use super::{mirrored, Plan, Player, Style, SUSPENSION_YEAR};
+use crate::goal::{goal_to_play, What};
+
+/// So long what was refused is not proposed again, in months.
+const A_YEAR: u32 = 12;
+/// What brings more, or costs less, is another choice only from so much on: *declared*.
+const MORE: f64 = 1.15;
+const LESS: f64 = 0.7;
+/// So many of a kind are tried on a copy before it is given up.
+const TRIES: usize = 3;
+/// The most trains that one answer buys, and the most other ends that are named for a train.
+pub(super) const TRAINS_AT_ONCE: usize = 4;
+pub(super) const OTHER_ENDS: usize = 8;
+
+/// What a proposal is about, for who decides it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Area {
+    /// New lines, further trains, stations at industry, second tracks and wires.
+    Lines,
+    /// Trains that stand, that earn little or that are old.
+    Trains,
+    /// Towers and sheds, and idle track that is taken down.
+    Service,
+    Industry,
+    Money,
+    /// Other companies.
+    Companies,
+    /// What the medal asks for beyond money, rights, and what the map offers.
+    Goal,
+    /// What the map asks.
+    MapQuestion,
+}
+
+impl Area {
+    pub const ALL: [Area; 8] = [
+        Area::Lines,
+        Area::Trains,
+        Area::Service,
+        Area::Industry,
+        Area::Money,
+        Area::Companies,
+        Area::Goal,
+        Area::MapQuestion,
+    ];
+}
+
+/// Who decides in an area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Who {
+    /// The bot, without a word.
+    Bot,
+    /// The bot proposes, and the player answers.
+    Ask,
+    /// The player alone: the bot does nothing there. A question of the map is asked all the same.
+    Me,
+}
+
+/// Which proposal an answer is for. A place is never used twice in a month, so that an answer
+/// cannot land on another question.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id {
+    pub month: u32,
+    pub place: u32,
+    pub about: String,
+}
+
+/// Something to decide.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Proposal {
+    pub id: Id,
+    pub area: Area,
+    pub title: String,
+    /// The first is what the bot would do by itself.
+    pub choices: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Kind {
+    /// What the bot would do by itself.
+    Own,
+    MostProfit,
+    Cheapest,
+    ForTheMedal,
+    /// The next best for its price, where nothing of the others is to be had.
+    NextBest,
+    /// Nothing now. It may be proposed again next month.
+    Wait,
+    /// An answer to a question of the map, 1 for its first.
+    Answer(usize),
+}
+
+/// A train as it would be bought.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrainOf {
+    pub locomotive: String,
+    pub cars: usize,
+    /// What it should carry, the dearest first.
+    pub carries: Vec<String>,
+    /// How many of them.
+    pub trains: usize,
+}
+
+/// One of several things that can be done.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice {
+    pub kind: Kind,
+    pub words: String,
+    pub why: String,
+    /// What it takes from the company's cash today.
+    pub price: f64,
+    /// What it should bring in a year with all its costs taken off, by the bot's forecast.
+    pub a_year: Option<f64>,
+    pub years_back: Option<f64>,
+    /// What it does for the medal.
+    pub medal: Option<String>,
+    pub train: Option<TrainOf>,
+    /// The two places that a line or a train joins, and the place of anything else.
+    pub ends: Option<[(String, WorldPoint); 2]>,
+    pub place: Option<WorldPoint>,
+    /// As they were given on a copy, without what was taken back again.
+    pub orders: Vec<SessionOrder>,
+    /// Every single change that can be asked for.
+    pub nudges: Vec<Nudge>,
+}
+
+/// A change of a choice.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Nudge {
+    Locomotive(String),
+    Cars(usize),
+    /// This alone is what the train takes; `None` for what gains most.
+    Cargo(Option<String>),
+    /// How many trains.
+    Trains(usize),
+    /// The size of the stations that are built for it.
+    Stations(StationSize),
+    SecondTrack(bool),
+    /// The two places, by their names.
+    Ends([String; 2]),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    Take(usize),
+    Changed(usize, Vec<Nudge>),
+    /// None of these, and none of them again for a year.
+    No,
+}
+
+/// Why an answer or a change was not taken. Nothing was changed by it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// That question is not open any more.
+    Gone,
+    NoSuchChoice,
+    /// It cannot be had like that, and why.
+    CannotBe(String),
+}
+
+/// What is to be done until the player is asked again.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Turn {
+    /// For the game, in this order. What the bot built to look and took back is among them.
+    pub orders: Vec<SessionOrder>,
+    /// `None`: the bot has nothing more to say this month, and the clock can run.
+    pub proposal: Option<Proposal>,
+}
+
+/// What a bot knows of the person beside it. Empty for one that plays alone.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Beside {
+    /// The trains that the person looks after.
+    pub trains: BTreeSet<usize>,
+    /// What they do not want.
+    pub refused: Shuns,
+    /// The answers they gave to questions of the map, and those that were answered without them.
+    pub said: BTreeMap<usize, usize>,
+    pub asked: Vec<Question>,
+    /// What the line that is reckoned or built now has to be like.
+    pub wish: Option<Wish>,
+    /// What was done last.
+    pub did: Option<Deed>,
+    /// What was offered for another company, and what it costs if it is taken.
+    pub offered: Option<(String, f64)>,
+}
+
+/// What the map asks.
+#[derive(Debug, Clone)]
+pub(super) struct Question {
+    event: usize,
+    title: String,
+    answers: Vec<String>,
+}
+
+impl Question {
+    pub fn of(asked: Asked) -> Question {
+        let words = |text: &Vec<u8>| {
+            let letters: String = text.iter().map(|one| char::from(*one)).collect();
+            letters.trim().to_string()
+        };
+        let answers = asked.event.answers.iter().take(asked.answers);
+        Question {
+            event: asked.event.id,
+            title: words(&asked.event.text),
+            answers: answers.map(words).collect(),
+        }
+    }
+}
+
+/// How a line or a train was changed from what the bot would do.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Wish {
+    pub locomotive: Option<String>,
+    pub cars: Option<usize>,
+    pub cargo: Option<String>,
+    pub more_trains: usize,
+    pub size: Option<StationSize>,
+    pub second: bool,
+}
+
+/// Something that can be put in the bot's place.
+#[derive(Debug, Clone)]
+pub(super) enum Deed {
+    Line(Plan, Wish),
+    Stop(Stop),
+    Works(usize),
+}
+
+impl Deed {
+    pub fn line(plan: Plan, cargo: Option<String>) -> Deed {
+        let wish = Wish {
+            cargo,
+            ..Wish::default()
+        };
+        Deed::Line(plan, wish)
+    }
+
+    /// Two of the same kind are the same where this is.
+    fn what(&self) -> (u8, [usize; 2]) {
+        match self {
+            Deed::Line(plan, _) => {
+                let [a, b] = plan.ends;
+                (0, [a.min(b), a.max(b)])
+            }
+            Deed::Stop(stop) => (1, [stop.works, 0]),
+            Deed::Works(works) => (2, [*works, 0]),
+        }
+    }
+}
+
+/// A step as the bot or the player would have it, with all that is known after it.
+struct Tried {
+    bot: Player,
+    month: Month,
+    next: Option<Step>,
+    orders: Vec<SessionOrder>,
+}
+
+/// What is asked now.
+struct Open {
+    proposal: Proposal,
+    /// For each choice what would be done; `None` for the first, and for waiting.
+    deeds: Vec<Option<Deed>>,
+    /// The step as the bot would do it. `None` for a question of the map that is open already.
+    own: Option<Tried>,
+    /// It is a question of the map.
+    event: Option<usize>,
+    /// What was taken before the map's question came up, and what that was an answer to.
+    then: Option<(Box<Open>, Answer)>,
+}
+
+/// The bot beside a person. It belongs to the thread that made it.
+pub struct Together {
+    bot: Player,
+    month: Month,
+    /// What comes next this month; `None` when its work is done.
+    step: Option<Step>,
+    open: Option<Open>,
+    who: BTreeMap<Area, Who>,
+    /// What was refused, and until which month; and steps that were.
+    no: Vec<(Shunned, u32)>,
+    no_steps: BTreeMap<Step, u32>,
+    /// How many questions there were this month.
+    asked: u32,
+    /// How many orders of the bot's session the game has.
+    given: usize,
+    /// The tick at which the month turns, and the year it is in until then.
+    turns_at: u64,
+    year: i32,
+    /// The railway is not the bot's alone.
+    handed: bool,
+    begun: bool,
+    /// It read the accounts on the last day of this month.
+    learned: bool,
+}
+
+impl Together {
+    /// Begins on any day of a game. The trains that are there are the bot's to look after, as in a
+    /// game that is handed over, until [`Together::mine`] says otherwise; those that the player buys
+    /// or sends from then on are the player's.
+    pub fn begin(game: &Session) -> Result<Together, &'static str> {
+        if let Some(why) = super::why_not(game) {
+            return Err(why);
+        }
+        let session = game.clone();
+        let handed = !session.orders().is_empty() || session.tick() > 0;
+        let whole = u64::from(session.rules().ticks_per_month);
+        let month = match handed {
+            true => mirrored::to_the_month(&session),
+            false => whole,
+        };
+        let (given, turns_at) = (session.orders().len(), session.tick() + month);
+        let bot = Player::in_use(session, Style::default());
+        let mut who: BTreeMap<Area, Who> = Area::ALL.map(|area| (area, Who::Ask)).into();
+        who.insert(Area::Service, Who::Bot);
+        Ok(Together {
+            year: bot.year(),
+            bot,
+            month: Month::default(),
+            step: Some(Step::Start),
+            open: None,
+            who,
+            no: Vec::new(),
+            no_steps: BTreeMap::new(),
+            asked: 0,
+            given,
+            turns_at,
+            handed,
+            begun: false,
+            learned: false,
+        })
+    }
+
+    /// Who decides in an area from the next question on.
+    pub fn who(&mut self, area: Area, who: Who) {
+        self.who.insert(area, who);
+    }
+
+    /// Says whether the player looks after a train, or the bot.
+    pub fn mine(&mut self, train: usize, mine: bool) {
+        if mine {
+            self.bot.beside.trains.insert(train);
+            self.bot.services.retain(|one| one.train != train);
+        } else if self.bot.beside.trains.remove(&train) {
+            self.bot.take_over_trains();
+        }
+        // What is asked now was weighed without that.
+        self.open = None;
+    }
+
+    /// Goes on from where the game is now, to the next question or to the end of the month's work.
+    /// It is to be called on the first day of each month, when the map asks something, and after
+    /// orders that the player gave.
+    pub fn go_on(&mut self, game: &Session) -> Turn {
+        self.follow(game);
+        self.think()
+    }
+
+    /// The state of the bot's own copy, which is that of the game once all of a turn's orders are in.
+    pub fn digest(&self) -> [u8; 32] {
+        self.bot.session.state_digest()
+    }
+
+    /// What a change would make of a choice. It decides nothing.
+    pub fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+        let open = self.open_for(id)?;
+        let kind = open.proposal.choices.get(choice);
+        let kind = kind.ok_or(Refused::NoSuchChoice)?.kind;
+        let deed = self.changed(open, choice, nudges)?;
+        let tried = self.try_deed(&deed).map_err(Refused::CannotBe)?;
+        Ok(self.describe_deed(kind, &tried))
+    }
+
+    /// Answers the question that is open, and goes on to the next.
+    pub fn answer(&mut self, game: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused> {
+        self.open_for(id)?;
+        self.follow(game);
+        // Orders that were given meanwhile put another question in its place.
+        let open = self.open.take_if(|open| open.proposal.id == *id);
+        let Some(open) = open else {
+            return Err(Refused::Gone);
+        };
+        if let Err((open, why)) = self.decide(open, answer) {
+            self.open = Some(*open);
+            return Err(why);
+        }
+        Ok(self.think())
+    }
+
+    fn open_for(&self, id: &Id) -> Result<&Open, Refused> {
+        let open = self.open.as_ref().filter(|open| open.proposal.id == *id);
+        open.ok_or(Refused::Gone)
+    }
+
+    // ---- following the game ------------------------------------------------
+
+    /// Brings the bot's own game to where the game is, by its log of orders, and learns on the way
+    /// what the bot learns as months go by.
+    fn follow(&mut self, game: &Session) {
+        let log = game.orders();
+        let known = self.bot.session.orders();
+        if log.len() < known.len() || log[..known.len()] != *known {
+            // The game did not go on from there: it is as it is, whoever made it so.
+            self.bot.session = game.clone();
+            self.found_something();
+        } else {
+            let mut own = false;
+            for one in &log[known.len()..] {
+                self.run_to(one.at_tick);
+                let before: Vec<usize> = self.bot.session.trains().iter().map(|t| t.id).collect();
+                if self.bot.session.apply(one.order.clone()).is_err() {
+                    self.bot.session = game.clone();
+                    own = true;
+                    break;
+                }
+                match one.order {
+                    SessionOrder::AnswerChoice { .. } => continue,
+                    SessionOrder::BuyTrain { .. } => {
+                        let trains = self.bot.session.trains();
+                        let new = trains.iter().map(|train| train.id);
+                        let new = new.filter(|train| !before.contains(train));
+                        self.bot.beside.trains.extend(new);
+                    }
+                    SessionOrder::AssignSchedule { train, .. } => {
+                        self.bot.beside.trains.insert(train);
+                    }
+                    _ => {}
+                }
+                own = true;
+            }
+            if own {
+                self.found_something();
+            }
+        }
+        self.run_to(game.tick());
+        self.given = self.bot.session.orders().len();
+        if self.bot.session.asked().is_some()
+            && !matches!(&self.open, Some(open) if open.event.is_some() && open.then.is_none())
+        {
+            self.open = None;
+        }
+    }
+
+    /// The player did something: what is theirs is left to them, and what was weighed before is
+    /// weighed anew.
+    fn found_something(&mut self) {
+        self.open = None;
+        self.handed = true;
+        let bot = &mut self.bot;
+        let trains: BTreeSet<usize> = bot.session.trains().iter().map(|one| one.id).collect();
+        bot.beside.trains.retain(|one| trains.contains(one));
+        let theirs = std::mem::take(&mut bot.beside.trains);
+        bot.services
+            .retain(|one| trains.contains(&one.train) && !theirs.contains(&one.train));
+        bot.beside.trains = theirs;
+        if self.begun {
+            bot.forget_lost_stations();
+            bot.know_its_stations();
+            bot.know_its_land();
+            bot.wires.borrow_mut().clear();
+        }
+    }
+
+    /// Lets the bot's own game run to a tick. As when it plays alone it reads its accounts at the
+    /// last tick of a month and at the first of the next.
+    fn run_to(&mut self, tick: u64) {
+        let whole = u64::from(self.bot.session.rules().ticks_per_month);
+        loop {
+            for end in [self.turns_at - 1, self.turns_at] {
+                self.step_to(tick.min(end));
+                let session = &self.bot.session;
+                // Nothing is read on a day on which the map waits for an answer.
+                if session.asked().is_some() || session.tick() < end {
+                    return;
+                }
+                if !self.learned {
+                    self.learned = true;
+                    self.bot.read_accounts();
+                    self.bot.learn();
+                }
+            }
+            self.turns_at += whole;
+            self.learned = false;
+            self.bot.read_accounts();
+            self.bot.read_receipts();
+            self.begin_month();
+        }
+    }
+
+    fn step_to(&mut self, tick: u64) {
+        let session = &mut self.bot.session;
+        let left = tick.saturating_sub(session.tick());
+        if left > 0 {
+            session.step_ticks(left);
+        }
+    }
+
+    fn begin_month(&mut self) {
+        self.open = None;
+        self.asked = 0;
+        self.bot.beside.said.clear();
+        let now = self.bot.month();
+        self.no.retain(|(_, until)| *until > now);
+        self.no_steps.retain(|_, until| *until > now);
+        let all = self.no.iter().map(|(one, _)| one.clone());
+        self.bot.beside.refused = Shuns(all.collect());
+        self.step = Some(Step::Turn);
+    }
+
+    /// Whether the game is over for the bot.
+    fn over(&self) -> bool {
+        let session = &self.bot.session;
+        session.finished()
+            || session.outcome() != Outcome::Pending
+            || session.company_lost().is_some()
+    }
+
+    // ---- thinking ----------------------------------------------------------
+
+    /// Goes on from step to step until something has to be asked.
+    fn think(&mut self) -> Turn {
+        while self.open.is_none() {
+            if self.ask_what_is_open() {
+                break;
+            }
+            // The day's reading waited for the answer.
+            self.run_to(self.bot.session.tick());
+            let Some(step) = self.step else {
+                break;
+            };
+            // Once a month it looks whether the game is over, as when it plays alone.
+            if self.over() && matches!(step, Step::Handed | Step::Engines) {
+                self.step = None;
+                break;
+            }
+            self.work_on(step);
+        }
+        let orders = self.bot.session.orders();
+        let orders = orders[self.given..].iter().map(|one| one.order.clone());
+        let orders: Vec<SessionOrder> = orders.collect();
+        self.given += orders.len();
+        Turn {
+            orders,
+            proposal: self.open.as_ref().map(|open| open.proposal.clone()),
+        }
+    }
+
+    fn work_on(&mut self, step: Step) {
+        match step {
+            Step::Start => {
+                self.begun = true;
+                self.bot.start(self.handed);
+            }
+            Step::Turn => {
+                let year = std::mem::replace(&mut self.year, self.bot.year());
+                if self.bot.year() == SUSPENSION_YEAR as i32 && year < self.bot.year() {
+                    self.bot.look_at_the_sea();
+                }
+                self.bot.look_again(year);
+            }
+            _ => {}
+        }
+        if matches!(step, Step::Start | Step::Turn) {
+            let first = match self.handed {
+                true => Step::Handed,
+                false => Step::Engines,
+            };
+            self.month = Month::default();
+            self.step = Some(first);
+            return;
+        }
+        let Some(area) = step.area(&self.month) else {
+            self.step = self.bot.take_step(step, &mut self.month);
+            return;
+        };
+        let refused = self.no_steps.contains_key(&step);
+        if self.who[&area] == Who::Me || refused {
+            self.step = self.bot.pass_over(step, &mut self.month, false);
+            return;
+        }
+        let own = self.try_step(step);
+        // The map asks something because of it, and nobody has said what is to be answered.
+        let event = own.bot.beside.asked.first().cloned();
+        let event = event.filter(|_| self.who[&Area::MapQuestion] != Who::Bot);
+        if own.orders.is_empty() || self.who[&area] == Who::Bot {
+            let Some(event) = event else {
+                self.take(own);
+                return;
+            };
+            let id = Id {
+                month: 0,
+                place: 0,
+                about: String::new(),
+            };
+            let proposal = Proposal {
+                id,
+                area,
+                title: String::new(),
+                choices: vec![self.describe(step, &own)],
+            };
+            let step = Open {
+                proposal,
+                deeds: vec![None],
+                own: Some(own),
+                event: None,
+                then: None,
+            };
+            self.ask_the_map(event, Some((Box::new(step), Answer::Take(0))));
+            return;
+        }
+        self.ask(step, area, own);
+    }
+
+    fn take(&mut self, tried: Tried) {
+        self.bot = tried.bot;
+        self.month = tried.month;
+        self.step = tried.next;
+    }
+
+    /// The step as the bot does it, on a copy.
+    fn try_step(&self, step: Step) -> Tried {
+        let (mut bot, mut month) = (self.bot.clone(), self.month.clone());
+        bot.beside.asked.clear();
+        bot.beside.did = None;
+        bot.beside.offered = None;
+        let known = bot.session.orders().len();
+        let next = bot.take_step(step, &mut month);
+        let orders = stayed(&bot.session, known);
+        Tried {
+            bot,
+            month,
+            next,
+            orders,
+        }
+    }
+
+    /// Something else in the place of this step, on a copy; or why that cannot be.
+    fn try_deed(&self, deed: &Deed) -> Result<Tried, String> {
+        let step = self.step.expect("a question is of a step");
+        let (mut bot, mut month) = (self.bot.clone(), self.month.clone());
+        bot.beside.asked.clear();
+        bot.beside.did = None;
+        bot.beside.offered = None;
+        let known = bot.session.orders().len();
+        bot.carry_out_deed(deed, step, &month)?;
+        let orders = stayed(&bot.session, known);
+        let next = bot.pass_over(step, &mut month, true);
+        Ok(Tried {
+            bot,
+            month,
+            next,
+            orders,
+        })
+    }
+
+    fn id(&mut self, about: String) -> Id {
+        self.asked += 1;
+        Id {
+            month: self.bot.month(),
+            place: self.asked,
+            about,
+        }
+    }
+
+    fn ask(&mut self, step: Step, area: Area, own: Tried) {
+        let mut first = self.describe(step, &own);
+        let did = own.bot.beside.did.clone();
+        let did = did.filter(|_| matches!(step, Step::Grow(_) | Step::Industry(_)));
+        let mut choices = Vec::new();
+        let mut deeds = vec![did.clone()];
+        for (kind, deed, choice) in self.others(step, did.as_ref(), &first) {
+            if kind == Kind::ForTheMedal && first.medal.is_some() && choice.medal == first.medal {
+                continue;
+            }
+            choices.push(choice);
+            deeds.push(Some(deed));
+        }
+        if let Some(deed) = &did {
+            first.nudges = self.nudges_of(deed);
+        }
+        choices.insert(0, first);
+        choices.push(wait());
+        deeds.push(None);
+        let proposal = Proposal {
+            id: self.id(format!("{}: {}", step.title(), choices[0].words)),
+            area,
+            title: step.title().to_string(),
+            choices,
+        };
+        self.open = Some(Open {
+            proposal,
+            deeds,
+            own: Some(own),
+            event: None,
+            then: None,
+        });
+    }
+
+    /// Asks what the map asks now, where the clock stands still for it.
+    fn ask_what_is_open(&mut self) -> bool {
+        let Some(event) = self.bot.session.asked().map(Question::of) else {
+            return false;
+        };
+        if self.who[&Area::MapQuestion] == Who::Bot {
+            self.bot.answer();
+            return false;
+        }
+        self.ask_the_map(event, None);
+        true
+    }
+
+    fn ask_the_map(&mut self, asked: Question, then: Option<(Box<Open>, Answer)>) {
+        let Question {
+            event,
+            title,
+            answers,
+        } = asked;
+        let choice = |(nth, text): (usize, &String)| Choice {
+            kind: Kind::Answer(nth + 1),
+            words: text.clone(),
+            ..wait()
+        };
+        let mut choices: Vec<Choice> = answers.iter().enumerate().map(choice).collect();
+        if let Some(first) = choices.first_mut() {
+            first.why = "What the bot answers where it knows no better.".to_string();
+        }
+        let proposal = Proposal {
+            id: self.id(format!("question {event}")),
+            area: Area::MapQuestion,
+            title,
+            choices,
+        };
+        self.open = Some(Open {
+            proposal,
+            deeds: Vec::new(),
+            own: None,
+            event: Some(event),
+            then,
+        });
+    }
+
+    // ---- deciding ----------------------------------------------------------
+
+    fn decide(&mut self, open: Open, answer: Answer) -> Result<(), (Box<Open>, Refused)> {
+        if let Some(event) = open.event {
+            let count = open.proposal.choices.len();
+            let nth = match answer {
+                Answer::Take(nth) if nth < count => nth + 1,
+                _ => return Err((Box::new(open), Refused::NoSuchChoice)),
+            };
+            let Some((mut waited, taken)) = open.then else {
+                let answer = SessionOrder::AnswerChoice { event, answer: nth };
+                let done = self.bot.submit(answer);
+                done.expect("an answer of the open question");
+                return Ok(());
+            };
+            self.bot.beside.said.insert(event, nth);
+            let step = self.step.expect("a question is of a step");
+            waited.own = Some(self.try_step(step));
+            // What was taken can be had still: nothing but the answer is another.
+            return match self.decide(*waited, taken) {
+                // With that answer it cannot be had any more: then the step is left out.
+                Err(_) => {
+                    self.step = self.bot.pass_over(step, &mut self.month, false);
+                    Ok(())
+                }
+                done => done,
+            };
+        }
+        let step = self.step.expect("a question is of a step");
+        let waits = |nth: usize| {
+            let choice = open.proposal.choices.get(nth);
+            choice.map(|choice| choice.kind == Kind::Wait)
+        };
+        let tried = match &answer {
+            Answer::No => {
+                self.refuse(step, &open);
+                // It is weighed anew without them.
+                return Ok(());
+            }
+            Answer::Take(nth) | Answer::Changed(nth, _) => match waits(*nth) {
+                None => return Err((Box::new(open), Refused::NoSuchChoice)),
+                Some(true) => {
+                    self.step = self.bot.pass_over(step, &mut self.month, false);
+                    return Ok(());
+                }
+                Some(false) => match &answer {
+                    Answer::Take(0) => Ok(None),
+                    Answer::Changed(_, nudges) if !nudges.is_empty() => {
+                        let deed = self.changed(&open, *nth, nudges);
+                        deed.and_then(|deed| self.try_deed(&deed).map_err(Refused::CannotBe))
+                            .map(Some)
+                    }
+                    _ => match open.deeds.get(*nth) {
+                        Some(Some(deed)) if *nth > 0 => {
+                            self.try_deed(deed).map(Some).map_err(Refused::CannotBe)
+                        }
+                        _ => Ok(None),
+                    },
+                },
+            },
+        };
+        let tried = match tried {
+            Ok(tried) => tried,
+            Err(why) => return Err((Box::new(open), why)),
+        };
+        let own = open.own.as_ref().expect("the step was tried");
+        let asked = &tried.as_ref().unwrap_or(own).bot.beside.asked;
+        if let (Some(event), true) = (asked.first(), self.who[&Area::MapQuestion] != Who::Bot) {
+            let event = event.clone();
+            self.ask_the_map(event, Some((Box::new(open), answer)));
+            return Ok(());
+        }
+        self.take(tried.or(open.own).expect("the step was tried"));
+        Ok(())
+    }
+
+    /// Writes down what is not wanted for a year: what was shown, or else the step.
+    fn refuse(&mut self, step: Step, open: &Open) {
+        let until = self.bot.month() + A_YEAR;
+        let mut shown = open.deeds.iter().flatten().peekable();
+        if shown.peek().is_none() {
+            self.no_steps.insert(step, until);
+            return;
+        }
+        for deed in shown {
+            let what = match deed {
+                Deed::Line(plan, _) => Some(Shunned::Line(
+                    plan.ends.map(|town| self.bot.towns[town].name.clone()),
+                )),
+                Deed::Stop(stop) => Some(Shunned::Place(stop.at)),
+                Deed::Works(works) => {
+                    let works = self.bot.session.industry(*works);
+                    works.map(|one| Shunned::Industry(one.at))
+                }
+            };
+            self.no.extend(what.map(|what| (what, until)));
+        }
+        let all = self.no.iter().map(|(one, _)| one.clone());
+        self.bot.beside.refused = Shuns(all.collect());
+    }
+
+    // ---- other choices -----------------------------------------------------
+
+    /// What else could be done in a step, each of another kind, and each tried.
+    fn others(&self, step: Step, own: Option<&Deed>, first: &Choice) -> Vec<(Kind, Deed, Choice)> {
+        let Some(own) = own else {
+            return Vec::new();
+        };
+        let weighed = self.bot.weighed(step, &self.month);
+        let mut known = vec![own.what()];
+        let mut found: Vec<(Kind, Deed, Choice)> = Vec::new();
+        let (price, a_year) = (first.price, first.a_year.unwrap_or(0.0));
+        let mut kinds: [(Kind, Vec<(Deed, f64)>); 3] = [
+            (
+                Kind::ForTheMedal,
+                self.bot.for_the_medal(&self.month, &weighed),
+            ),
+            (Kind::MostProfit, Vec::new()),
+            (Kind::Cheapest, Vec::new()),
+        ];
+        for (deed, cost, net) in &weighed {
+            if *net > MORE * a_year.max(0.0) {
+                kinds[1].1.push((deed.clone(), *net));
+            }
+            if *cost < LESS * price && *cost > 0.0 {
+                kinds[2].1.push((deed.clone(), -*cost));
+            }
+        }
+        for (kind, mut all) in kinds {
+            all.sort_by(|a, b| b.1.total_cmp(&a.1));
+            all.retain(|(deed, _)| !known.contains(&deed.what()));
+            for (deed, _) in all.into_iter().take(TRIES) {
+                let Ok(tried) = self.try_deed(&deed) else {
+                    continue;
+                };
+                let mut choice = self.describe_deed(kind, &tried);
+                // With the lists of its stations open it can be less than it looked.
+                let holds = match kind {
+                    Kind::MostProfit => choice.a_year.unwrap_or(0.0) > MORE * a_year.max(0.0),
+                    Kind::Cheapest => choice.price < LESS * price && choice.a_year > Some(0.0),
+                    _ => choice.medal.is_some(),
+                };
+                if !holds {
+                    continue;
+                }
+                choice.nudges = self.nudges_of(&deed);
+                known.push(deed.what());
+                found.push((kind, deed, choice));
+                break;
+            }
+        }
+        if found.is_empty() {
+            let rate = |one: &(Deed, f64, f64)| one.2 / one.1.max(1.0);
+            let mut all: Vec<_> = weighed
+                .iter()
+                .filter(|one| one.0.what() != own.what())
+                .collect();
+            all.sort_by(|a, b| rate(b).total_cmp(&rate(a)));
+            let tried = all.into_iter().take(TRIES).find_map(|(deed, ..)| {
+                let tried = self.try_deed(deed).ok()?;
+                let mut choice = self.describe_deed(Kind::NextBest, &tried);
+                choice.nudges = self.nudges_of(deed);
+                (choice.a_year > Some(0.0)).then(|| (Kind::NextBest, deed.clone(), choice))
+            });
+            found.extend(tried);
+        }
+        found
+    }
+
+    /// A choice as it is with some changes.
+    fn changed(&self, open: &Open, choice: usize, nudges: &[Nudge]) -> Result<Deed, Refused> {
+        let deed = open.deeds.get(choice).ok_or(Refused::NoSuchChoice)?;
+        let cannot = || Refused::CannotBe("Nothing of this can be changed.".to_string());
+        let deed = deed.as_ref().ok_or_else(cannot)?;
+        self.bot.changed(deed, nudges).map_err(Refused::CannotBe)
+    }
+
+    fn nudges_of(&self, deed: &Deed) -> Vec<Nudge> {
+        self.bot.nudges_of(deed, &self.month)
+    }
+
+    // ---- telling -----------------------------------------------------------
+
+    fn describe_deed(&self, kind: Kind, tried: &Tried) -> Choice {
+        let step = self.step.expect("a question is of a step");
+        let mut choice = self.describe(step, tried);
+        choice.kind = kind;
+        choice.why = match kind {
+            Kind::MostProfit => format!("It should bring the most in a year.{}", part_of(&choice)),
+            Kind::Cheapest => format!(
+                "It costs the least of what is worth it.{}",
+                part_of(&choice)
+            ),
+            Kind::ForTheMedal => "It brings the medal nearest.".to_string(),
+            Kind::NextBest => format!("The next best for its price.{}", part_of(&choice)),
+            _ => choice.why,
+        };
+        choice
+    }
+
+    /// What was tried, in words and numbers.
+    fn describe(&self, step: Step, tried: &Tried) -> Choice {
+        let (before, after) = (&self.bot, &tried.bot);
+        let price = before.cash() - after.cash();
+        let mut choice = Choice {
+            kind: Kind::Own,
+            price,
+            medal: self.medal(tried),
+            orders: tried.orders.clone(),
+            ..wait()
+        };
+        let did = after.beside.did.as_ref();
+        let did = did.filter(|_| matches!(step, Step::Grow(_) | Step::Industry(_)));
+        let Some(deed) = did else {
+            let told = after.diary[before.diary.len().min(after.diary.len())..].iter();
+            let told = told.filter_map(|line| Some(line.split_once(": ")?.1));
+            let told = told.filter(|line| !line.starts_with("looked at "));
+            let told: Vec<String> = told.map(to_be_done).collect();
+            choice.words = match told.len() {
+                0 => step.does(tried.orders.len()),
+                1..=3 => told.join(". "),
+                more => format!("{}. And {} more", told[..2].join(". "), more - 2),
+            };
+            choice.why = step.why().to_string();
+            // The vote was held on the copy, and its end is not told.
+            if let Some((words, sum)) = &after.beside.offered {
+                let borrowed = told.iter().find(|line| line.starts_with("Borrow "));
+                let borrowed = borrowed.map(|line| format!("{line}. "));
+                choice.words = borrowed.unwrap_or_default() + words;
+                choice.price = *sum;
+                choice.medal = None;
+                let offers = |one: &SessionOrder| {
+                    matches!(one, SessionOrder::Deal(Deal::OfferMerger { .. }))
+                };
+                let end = choice.orders.iter().position(offers);
+                choice.orders.truncate(end.map_or(0, |end| end + 1));
+            }
+            if let (Step::Borrow, Some(Deed::Line(plan, _))) = (step, &after.beside.did) {
+                let [a, b] = plan.ends.map(|town| &after.towns[town].name);
+                let what = match plan.joined {
+                    true => "a train",
+                    false => "a line",
+                };
+                choice.words += &format!(", for {what} from {a} to {b}");
+            }
+            return choice;
+        };
+        let name = |town: usize| after.towns[town].name.clone();
+        let ends = |ends: [usize; 2]| Some(ends.map(|town| (name(town), after.towns[town].at)));
+        let a_year = match deed {
+            Deed::Line(plan, wish) => {
+                let [a, b] = plan.ends.map(name);
+                let trains = 1 + wish.more_trains;
+                let with = match trains {
+                    1 => "a train".to_string(),
+                    more => format!("{more} trains"),
+                };
+                choice.words = match plan.joined {
+                    true => format!("Another {} from {a} to {b}", &with[2..]),
+                    false => format!("A line from {a} to {b}, and {with}"),
+                };
+                choice.ends = ends(plan.ends);
+                choice.train = Some(after.train_of(plan, wish.cargo.as_deref(), trains));
+                plan.net * trains as f64
+            }
+            Deed::Stop(stop) => {
+                let (other, cargo) = (name(stop.plan.ends[0]), stop.cargo.to_lowercase());
+                choice.words = match stop.out {
+                    true => format!(
+                        "A station at the {}, and a train with {cargo} to {other}",
+                        stop.name
+                    ),
+                    false => format!(
+                        "A station at the {}, and a train with {cargo} from {other}",
+                        stop.name
+                    ),
+                };
+                choice.ends = ends(stop.plan.ends);
+                choice.place = Some(stop.at);
+                let mut train = after.train_of(&stop.plan, None, 1);
+                train.carries.retain(|one| *one != stop.cargo);
+                train.carries.insert(0, stop.cargo.clone());
+                choice.train = Some(train);
+                stop.net
+            }
+            Deed::Works(works) => {
+                // As it was before it was bought: nobody sells it a second time.
+                let one = before.session.industry(*works);
+                let Some(one) = one else {
+                    return choice;
+                };
+                let label = one.label.to_lowercase();
+                choice.words = format!("Buy the {}", before.beside_a_town(&label, one.at));
+                choice.place = Some(one.at);
+                before.expected(&one)
+            }
+        };
+        choice.a_year = Some(a_year);
+        choice.years_back = (a_year > 0.0).then(|| price / a_year);
+        let beside_lines = matches!((step, deed), (Step::Grow(_), Deed::Works(_)));
+        choice.why = match beside_lines {
+            true => "What it earns stays, and a line brings less from its second year on.",
+            false => "By the bot's reckoning the best use of the money now.",
+        }
+        .to_string();
+        choice.why += &part_of(&choice);
+        choice
+    }
+
+    /// What it does for the medal at once, by the conditions as the window shows them.
+    fn medal(&self, tried: &Tried) -> Option<String> {
+        let of = |bot: &Player| goal_to_play(&bot.session).unwrap_or_default();
+        let (before, after) = (of(&self.bot), of(&tried.bot));
+        let same = before.wants.len() == after.wants.len();
+        let steps = before.steps.iter().zip(&after.steps).filter(|_| same);
+        let done: Vec<String> = steps
+            .filter(|(old, new)| !old.1 && new.1)
+            .map(|(_, new)| new.0.clone())
+            .collect();
+        if !done.is_empty() {
+            return Some(format!("It does what the medal asks: {}", done.join("; ")));
+        }
+        let towns = |bot: &Player| bot.session.cities_connected() as i64;
+        let miles = |bot: &Player| bot.session.track_pieces(None) as i64 / 2;
+        before.wants.iter().filter(|want| !want.done).find_map(|want| {
+            let (what, more, asked) = match want.what {
+                What::Towns(count) => ("towns", towns(&tried.bot) - towns(&self.bot), count),
+                What::Track(count) => ("miles of track", miles(&tried.bot) - miles(&self.bot), count),
+                What::IndustryProfit(_) => {
+                    let Some(Deed::Works(works)) = tried.bot.beside.did else {
+                        return None;
+                    };
+                    let one = self.bot.session.industry(works)?;
+                    let a_year = self.bot.expected(&one) / 1e3;
+                    return Some(format!("About ${a_year:.0}K a year for the profit of industry that the medal asks for"));
+                }
+                _ => return None,
+            };
+            (more > 0).then(|| format!("{more} of the {asked} {what} that the medal asks for"))
+        })
+    }
+}
+
+/// The orders since then that were not taken back again. The answers to what the map asked are no
+/// orders of a step.
+fn stayed(session: &Session, known: usize) -> Vec<SessionOrder> {
+    let orders = session.orders().get(known..).unwrap_or_default();
+    let stays = shunned::undone(orders);
+    let stays = orders.iter().zip(stays).filter(|(_, stays)| *stays);
+    stays
+        .map(|(one, _)| one.order.clone())
+        .filter(|one| !matches!(one, SessionOrder::AnswerChoice { .. }))
+        .collect()
+}
+
+/// What it brings in a year as a part of its price.
+fn part_of(choice: &Choice) -> String {
+    match choice.a_year {
+        Some(a_year) if choice.price > 0.0 => {
+            format!(
+                " {:.0} % of its price a year.",
+                100.0 * a_year / choice.price
+            )
+        }
+        _ => String::new(),
+    }
+}
+
+/// A line of the diary, which tells what was done, for what is still to be decided.
+fn to_be_done(line: &str) -> String {
+    const WORDS: [(&str, &str); 13] = [
+        ("laid ", "Lay "),
+        ("bought ", "Buy "),
+        ("built ", "Build "),
+        ("sold ", "Sell "),
+        ("hung ", "Hang "),
+        ("took ", "Take "),
+        ("gave up ", "Give up "),
+        ("borrowed ", "Borrow "),
+        ("repaid ", "Repay "),
+        ("set ", "Set "),
+        ("declared ", "Declare "),
+        ("Dispatch ", "Send "),
+        (
+            "the company bought shares back",
+            "The company buys shares back",
+        ),
+    ];
+    for (was, is) in WORDS {
+        if let Some(rest) = line.strip_prefix(was) {
+            return is.to_string() + rest;
+        }
+    }
+    let mut letters = line.chars();
+    let first = letters.next().map(|one| one.to_uppercase().to_string());
+    first.unwrap_or_default() + letters.as_str()
+}
+
+fn wait() -> Choice {
+    Choice {
+        kind: Kind::Wait,
+        words: "Wait".to_string(),
+        why: "Nothing of this now. The bot goes on with the rest, and may ask again next month."
+            .to_string(),
+        price: 0.0,
+        a_year: None,
+        years_back: None,
+        medal: None,
+        train: None,
+        ends: None,
+        place: None,
+        orders: Vec::new(),
+        nudges: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session_cmd::new_map_session;
+
+    /// A game with the bot beside it. Every order of the bot has to be taken.
+    struct Game {
+        session: Session,
+        bot: Together,
+    }
+
+    fn begun(map: &str, seed: u64) -> Option<Game> {
+        let Some(root) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+            eprintln!("RT3_HOME unset; skipping");
+            return None;
+        };
+        let session = new_map_session(&root, map, 1_200, seed, true).unwrap();
+        let bot = Together::begin(&session).unwrap();
+        Some(Game { session, bot })
+    }
+
+    impl Game {
+        fn give(&mut self, turn: Turn) -> Option<Proposal> {
+            for order in turn.orders {
+                self.session.apply(order).unwrap();
+            }
+            assert_eq!(self.bot.digest(), self.session.state_digest());
+            turn.proposal
+        }
+
+        fn go_on(&mut self) -> Option<Proposal> {
+            let turn = self.bot.go_on(&self.session);
+            self.give(turn)
+        }
+
+        fn say(&mut self, asked: &Proposal, answer: Answer) -> Option<Proposal> {
+            let turn = self.bot.answer(&self.session, &asked.id, answer).unwrap();
+            self.give(turn)
+        }
+
+        /// To the next day on which the bot goes on.
+        fn run_on(&mut self) {
+            let month = u64::from(self.session.rules().ticks_per_month);
+            self.session.step_ticks(month - self.session.tick() % month);
+        }
+
+        /// Takes every first choice until one is asked that `wanted` takes.
+        fn until(&mut self, wanted: impl Fn(&Proposal) -> bool) -> Proposal {
+            for _ in 0..240 {
+                let mut asked = self.go_on();
+                while let Some(one) = asked {
+                    if wanted(&one) {
+                        return one;
+                    }
+                    asked = self.say(&one, Answer::Take(0));
+                }
+                self.run_on();
+            }
+            panic!("it was never asked");
+        }
+    }
+
+    fn lays(one: &Proposal) -> bool {
+        let first = &one.choices[0];
+        first.train.is_some() && first.words.starts_with("A line")
+    }
+
+    /// Who takes every first choice plays the bot's own game, order for order.
+    #[test]
+    fn every_first_choice_is_the_bots_own_game() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        let start = game.session.clone();
+        let (mut months, mut asked) = (0, 0);
+        let (alone, _) = super::super::bot(start, "Ireland", 441, &mut |_, _| {
+            months += 1;
+            months < 48
+        })
+        .unwrap();
+        for _ in 0..48 {
+            let mut next = game.go_on();
+            while let Some(one) = next {
+                asked += 1;
+                // The first is the bot's own, and the last is to wait.
+                assert_eq!(one.choices[0].kind, Kind::Own);
+                assert_eq!(one.choices.last().unwrap().kind, Kind::Wait);
+                assert!(!one.choices[0].orders.is_empty() && !one.choices[0].words.is_empty());
+                next = game.say(&one, Answer::Take(0));
+            }
+            game.run_on();
+        }
+        // Its last look, at the first day of the month after, is before any question.
+        game.bot.follow(&game.session.clone());
+        game.bot.work_on(Step::Turn);
+        assert!(asked > 10, "{asked}");
+        assert_eq!(alone.orders(), game.bot.bot.session.orders());
+        assert_eq!(alone.state_digest(), game.bot.digest());
+    }
+
+    /// What was refused is not proposed again for a year, and the month is thought on without it.
+    #[test]
+    fn a_no_holds_for_a_year() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        let asked = game.until(lays);
+        let refused: Vec<[String; 2]> = (asked.choices.iter())
+            .filter_map(|one| Some(one.ends.clone()?.map(|(name, _)| name)))
+            .collect();
+        assert!(!refused.is_empty());
+        let orders = game.session.orders().len();
+        let mut next = game.say(&asked, Answer::No);
+        assert_eq!(stayed(&game.session, orders), []);
+        for month in 0..14 {
+            while let Some(one) = next {
+                let ends = one.choices.iter().filter_map(|one| one.ends.clone());
+                let mut ends = ends.map(|ends| ends.map(|(name, _)| name));
+                let again = ends.any(|[a, b]| {
+                    refused.contains(&[a.clone(), b.clone()]) || refused.contains(&[b, a])
+                });
+                assert!(!again || month >= 12, "after {month} months: {one:?}");
+                next = game.say(&one, Answer::Take(0));
+            }
+            game.run_on();
+            next = game.go_on();
+        }
+    }
+
+    /// A change is reckoned and tried before it is taken, and taken as it was shown.
+    #[test]
+    fn a_nudge_gives_what_it_shows() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        let asked = game.until(lays);
+        let first = &asked.choices[0];
+        let had = first.train.clone().unwrap();
+        let cars = if had.cars == 3 { 5 } else { 3 };
+        let nudges = vec![Nudge::Cars(cars), Nudge::Trains(2)];
+        assert!(nudges.iter().all(|one| first.nudges.contains(one)));
+        let before = game.bot.digest();
+        let shown = game.bot.nudge(&asked.id, 0, &nudges).unwrap();
+        assert_eq!(before, game.bot.digest(), "it decides nothing");
+        let train = shown.train.clone().unwrap();
+        assert_eq!((train.cars, train.trains), (cars, 2));
+        assert_ne!(shown.price, first.price);
+        // What cannot be is refused with a reason, and the question stays open.
+        let none = [Nudge::Locomotive("No such locomotive".to_string())];
+        let refused = game.bot.nudge(&asked.id, 0, &none);
+        assert!(matches!(refused, Err(Refused::CannotBe(_))), "{refused:?}");
+        let cash = game.session.player().cash;
+        let known = game.session.orders().len();
+        let turn = game
+            .bot
+            .answer(&game.session, &asked.id, Answer::Changed(0, nudges));
+        let turn = turn.unwrap();
+        for order in turn.orders {
+            game.session.apply(order).unwrap();
+        }
+        assert_eq!(stayed(&game.session, known), shown.orders);
+        assert!((cash - game.session.player().cash - shown.price).abs() < 1.0);
+        let trains = game.session.trains();
+        let new = trains.iter().filter(|one| one.consist.car_count() == cars);
+        assert_eq!(new.count(), 2);
+    }
+
+    /// An answer does not land on another question, and a question that is gone changes nothing.
+    #[test]
+    fn an_answer_to_a_question_that_is_gone_is_refused() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        let asked = game.until(lays);
+        // The player sets the dividend meanwhile.
+        let order = SessionOrder::Deal(Deal::SetDividend(10));
+        game.session.apply(order).unwrap();
+        let gone = game.bot.answer(&game.session, &asked.id, Answer::Take(0));
+        assert_eq!(gone, Err(Refused::Gone));
+        assert_eq!(game.bot.digest(), game.session.state_digest());
+        let next = game.go_on().expect("it is asked anew");
+        assert_ne!(next.id, asked.id);
+        let gone = game.bot.nudge(&asked.id, 0, &[Nudge::Cars(3)]);
+        assert_eq!(gone, Err(Refused::Gone));
+        // Nor does an answer count twice.
+        game.say(&next, Answer::Take(0));
+        let twice = game.bot.answer(&game.session, &next.id, Answer::Take(0));
+        assert_eq!(twice, Err(Refused::Gone));
+        let none = game.go_on().map(|one| (one.choices.len(), one.id));
+        if let Some((count, id)) = none {
+            let none = game.bot.answer(&game.session, &id, Answer::Take(count));
+            assert_eq!(none, Err(Refused::NoSuchChoice));
+        }
+    }
+
+    /// A train that the player bought and sent is theirs: the bot sees it and leaves it alone, until
+    /// it is given to the bot. Of a line that it runs on the bot says nothing either.
+    #[test]
+    fn what_the_player_does_stays_theirs() {
+        let Some(mut game) = begun("Ireland", 441) else {
+            return;
+        };
+        let asked = game.until(|one| one.choices[0].words.starts_with("Another train"));
+        game.say(&asked, Answer::Take(0));
+        let trains = game.session.trains();
+        let like = trains.last().unwrap();
+        let stops = like.route.unwrap().1.stops.iter();
+        let stops: Vec<usize> = stops.map(|one| one.station.slot).collect();
+        let buy = SessionOrder::BuyTrain {
+            locomotive: like.consist.locomotive.clone(),
+            cars: like.consist.cars.clone(),
+        };
+        drop(trains);
+        // In the middle of a month.
+        game.session.step_ticks(7);
+        game.session.apply(buy).unwrap();
+        let train = game.session.trains().last().unwrap().id;
+        let send = SessionOrder::AssignSchedule {
+            train,
+            stops,
+            dwell_ticks: 5,
+        };
+        game.session.apply(send).unwrap();
+        let known = game.session.orders().len();
+        for _ in 0..30 {
+            let mut next = game.go_on();
+            while let Some(one) = next {
+                next = game.say(&one, Answer::Take(0));
+            }
+            game.run_on();
+        }
+        let touches = |order: &SessionOrder| match order {
+            SessionOrder::AssignSchedule { train: one, .. }
+            | SessionOrder::RetireTrain { train: one }
+            | SessionOrder::ChooseCargo { train: one, .. } => *one == train,
+            _ => false,
+        };
+        let later = game.session.orders()[known..].iter();
+        assert_eq!(later.filter(|one| touches(&one.order)).count(), 0);
+        let looks_after = |game: &Game| {
+            let services = game.bot.bot.services.iter();
+            services.filter(|one| one.train == train).count()
+        };
+        assert_eq!(looks_after(&game), 0);
+        game.bot.mine(train, false);
+        assert_eq!(looks_after(&game), 1);
+    }
+
+    /// What the map asks is a question of its own, and the player's answer is given.
+    #[test]
+    fn a_question_of_the_map_is_asked() {
+        let Some(mut game) = begun("Central Pacific", 442) else {
+            return;
+        };
+        let asked = game.until(|one| one.area == Area::MapQuestion);
+        assert!(asked.choices.len() > 1 && !asked.title.is_empty());
+        let last = asked.choices.len();
+        assert_eq!(asked.choices[last - 1].kind, Kind::Answer(last));
+        game.say(&asked, Answer::Take(last - 1));
+        let orders = game.session.orders().iter();
+        let mut given = orders.filter_map(|one| match one.order {
+            SessionOrder::AnswerChoice { answer, .. } => Some(answer),
+            _ => None,
+        });
+        assert_eq!(given.next_back(), Some(last));
+    }
+}

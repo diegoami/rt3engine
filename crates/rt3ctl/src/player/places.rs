@@ -209,7 +209,7 @@ impl Player {
                 self.apart.insert(key_of(ends));
             }
         } else if self.leaves_nothing {
-            self.before_houses = Some((Box::new(kept), told));
+            self.before_houses = Some((std::rc::Rc::new(kept), told));
         }
         cost.map(|cost| cost + most - left)
     }
