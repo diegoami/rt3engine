@@ -29,6 +29,9 @@ to the next thing, and a year on, with the speed beside them. *Take over* stands
 Without these it is your turn. That button, also in the menu (`Esc`), hands your game to the bot from where it stands. It plays on with
 your money, and *Take over* gives the game back to you, as often as you like. A few maps the bot cannot play; the button says why.
 
+**Or play together with it:** *Together* in the bar has the bot sit beside you. It asks you before the large things, with several ways to
+choose from, and does the small ones itself: [Playing together with the bot](together.md).
+
 ## Your first line
 
 The words above the map always say what to do next, and name the towns.

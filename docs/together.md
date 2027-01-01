@@ -1,0 +1,81 @@
+# Playing together with the bot
+
+You run the railway, and the bot sits beside you. Before the large things it asks: it offers two to five ways to go on, and you take one, change it,
+refuse them all, or do something else yourself. The small things it does without a word. Since `v0.13.0`.
+
+## Begin
+
+Start a scenario, or open one of your games, and click **Together** in the bar at the top. In a window narrower than 1,000 pixels, or where the bar has no
+room, press `Esc` and choose *Play together with the bot*. You can begin on any day of a game.
+
+| Button | Who plays |
+|---|---|
+| **I play** | You alone. The bot is silent |
+| **Together** | You and the bot, as this page tells |
+| **Bot plays** | The bot alone, and you watch. It asks once whether you mean it. *Together* and *Take over* in the watcher's bar lead back |
+
+You can change between them as often as you like, in one and the same game. In a sandbox, in *Go West!* and on a few other maps the bot cannot play: there the
+buttons are missing.
+
+## The bot asks
+
+On the first day of a month the clock stands still if there is something to decide, and a panel opens at the right. That happens several times a year, and
+more often at the start, while there is money to spend. Each question comes by itself, and after the last one of the month the clock goes on.
+
+**The list** has one row for each way to go on. Its columns say what it costs, what the bot **hopes** it brings in a year, and in how many years it is paid
+back. Red means that it loses money, or that it is paid back late or never. The star marks what the bot would do. *Wait* is always there.
+
+**Under the list** stands more about the one you have clicked: its train or its building, what it does for the medal, and why the bot offers it.
+
+**On the map** each way has its number. The yellow one is the one in hand; point at another row to see that one. A number with a tip at the edge lies further on in
+that direction: click its row, and the view goes there.
+
+Then you can:
+
+- **Take it.** The bot builds and buys at once, with the company's money.
+- **Change** it first, where it is a line or a train: the locomotive, the number of cars, what they carry, how many trains, the size of the stations, a second
+  track, the other town. The figures follow after a moment, and the line above them keeps what the bot had.
+- **I do it myself.** You get the tool for it, and the bot waits until you click *Go on*. It then looks at what you built and goes on from there. You can build
+  like that at any time, whatever it asks.
+- **None of these.** The bot leaves them alone for some time, and says until when. *Wait* is milder: it may ask again next month.
+- **Take all this month.** The bot decides the rest of the month. It asks once more, for nobody knows yet what that costs; it can be all the money there is.
+- **Look at the map.** The panel becomes a small button, nothing is decided, and the clock waits.
+
+What the map itself asks comes in the same panel, and has to be answered.
+
+## The keys
+
+| Key | What it does |
+|---|---|
+| `1` to `5` | Take a way in hand. Your kept views wait while the panel is open |
+| `Enter` | Takes the one in hand, once you have chosen it. If you have chosen nothing yet, the first `Enter` buys nothing |
+| `C` | Change |
+| `O` | I do it myself |
+| `X` | None of these |
+| `J` | Go on, after you did something yourself |
+| `Esc` | Look at the map; once more opens the menu |
+
+*Take all this month* has no key, for it can be dear.
+
+## What it does by itself
+
+Water towers and maintenance sheds where trains need them, and idle track that it takes down. The panel says how many things that were this month, and *Show* lists them. The log (`H`) has everything.
+
+Trains that **you** buy or send are yours: the bot leaves them alone.
+
+## What it never does
+
+- It asks before it lays a line, buys a train or industry, borrows, or deals in shares.
+- It knows no more than you could find out yourself: nothing of what the map still has in store.
+- It offers nothing that the game would refuse on that day.
+- Its figures are forecasts. They can be wrong.
+
+## Close, and go on another day
+
+Leave the game as usual. *Continue* on the start screen brings it back with the bot beside you, and to the same question, if one was open. What you were changing and had
+not taken is forgotten. *Save as* keeps the game without the bot; click *Together* there again.
+
+## If you would rather not wait
+
+`Esc`, *Options*, *Windows that open by themselves*, **While the bot asks, the game: Goes on**. The plan then comes as a small button at the right, and the clock runs. What
+you have not answered when the next month begins goes by itself.
