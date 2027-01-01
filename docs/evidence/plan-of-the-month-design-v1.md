@@ -34,7 +34,7 @@ At the right of the world, where the log opens; the log waits while it is there.
 
 **On the map** the option in hand is yellow, with its stations and what they reach; the others are thin and white. Each has its number there as in the list. The one under the pointer is shown as if it were in hand, without a click.
 
-**Change** opens the knobs in the card's place: locomotive, cars, what they carry, trains, stations, tracks, each with *-* and *+*. The figures of the row follow at once, and the line over them says what they were *as the bot had it*. An industry has no knobs and no such button.
+**Change** opens the knobs in the card's place: locomotive, cars, what they carry, trains, stations, tracks, each with *-* and *+*. That option then stands alone, for the knobs need the room. Its figures follow, as soon as the bot has tried it, and the line over them says what they were *as the bot had it*. An industry has no knobs and no such button.
 
 **I do it myself** puts the right tool in hand with the towns set, and the panel gives way to *You build Birmingham - Nottingham. The bot waits.* with **Go on** and **Back to the plan**. On *Go on* the bot looks at the railway again. Whoever builds something else while the panel is open plays, and the same two buttons stand there.
 

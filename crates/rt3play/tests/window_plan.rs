@@ -715,6 +715,21 @@ fn five_years_are_played_together_with_the_bot() {
             );
             assert!(now.before.is_some(), "{:?}", both.window.chrome.banner());
             shot(&mut both.window, &format!("real-changed-{map}-{asked}"));
+            for size in [(640, 480), (WIDTH, HEIGHT)] {
+                let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+                rt3play::launch::resize(chrome, host, size);
+                settle(&mut both.window, both.now);
+                shot(&mut both.window, &format!("real-changed-{map}-{}", size.0));
+                let chrome = &both.window.chrome;
+                let panel = chrome.plan_rect().expect("open");
+                let last = chrome.rect_of(Control::Plan(PlanDo::TakeAll));
+                let last = last.expect("shown");
+                assert!(
+                    last.bottom() <= panel.bottom(),
+                    "{size:?}: {last:?} {panel:?}"
+                );
+            }
+            both.now += 100;
         }
         let before = both.window.host.session().orders().len();
         let since = std::time::Instant::now();

@@ -437,6 +437,16 @@ impl Chrome {
         y = if asks { heads } else { heads + line };
         let mut rows = Vec::new();
         for (nth, one) in plan.options.iter().enumerate() {
+            // While one is changed it stands alone: its knobs need the room.
+            if self.plan_desk.changing && nth != self.plan_desk.open {
+                rows.push(Rect {
+                    x: panel.x,
+                    y,
+                    w: 0,
+                    h: 0,
+                });
+                continue;
+            }
             let lines = match asks {
                 true => self.lines_of_answer(one, w - pad).len() as i64,
                 false => 1,
@@ -834,7 +844,7 @@ impl Chrome {
             for (words, y) in &parts.ask {
                 write(frame, words, panel.x + pad, *y, INK);
             }
-            if let Some(row) = parts.rows.first() {
+            if let Some(row) = parts.rows.iter().find(|row| row.h > 0) {
                 let asks = plan.options.iter().any(|one| one.answers);
                 let yearly = self.yearly_head(*row);
                 let heads = ["costs", yearly, "paid in"];
@@ -854,6 +864,9 @@ impl Chrome {
                 }
             }
             for (nth, (one, row)) in plan.options.iter().zip(&parts.rows).enumerate() {
+                if row.h == 0 {
+                    continue;
+                }
                 self.draw_option(frame, nth, one, *row);
             }
             paint::shade(frame, parts.card);
