@@ -133,7 +133,7 @@ While the bot is beside you they do not open a window: a line stands in the uppe
 
 ## In the campaign
 
-Begin the map on the page *Campaign*, and click **Together** in the game. A medal that is won so **counts and is marked** (the owner's decision of 2027-01-02):
+On the page *Campaign* choose a map, set **Play with the bot** to *yes* and click *Play*; or click **Together** later in the game. A medal that is won so **counts and is marked** (the owner's decision of 2027-01-02):
 
 - It opens what a medal opens. *together* stands beside it on the campaign's page, and the sheet at the end says *In the campaign: gold, together.*
 - Win the same medal or a better one alone later, and the mark goes.

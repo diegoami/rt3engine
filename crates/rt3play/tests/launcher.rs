@@ -1278,6 +1278,14 @@ fn the_campaign_shows_its_maps_and_what_was_reached() {
         }
         let level = |name: &str| format!("Level: {name}");
         assert_eq!(levels, ["Normal", "Hard", "Easy", "Normal"].map(level));
+        // Who plays is said here too, and where the bot cannot.
+        for (index, stage) in STAGES.iter().enumerate() {
+            click(&mut screen, Target::Stage(index));
+            let who = placed(&screen, Target::WithTheBot);
+            let can = !["Go West!", "War Effort"].contains(&stage.map);
+            assert_eq!(who.enabled, can, "{}", stage.map);
+            assert_eq!(who.label.ends_with("bot: no"), can, "{}", who.label);
+        }
         if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
             click(&mut screen, Target::Stage(3));
             let path = PathBuf::from(dir).join("campaign.png");
@@ -1383,12 +1391,41 @@ fn an_older_campaign_is_marked_as_far_as_its_games_show_it() {
             assert_eq!(record.best(map).words().as_deref(), Some(words), "{map}");
         }
     };
-    check();
-    // The page writes it down, and it holds when the games are gone.
+    // The start screen reads no games for it: the medals are there, and the marks not yet.
+    let best = Record::beside(&saves).best("Britain");
+    assert_eq!(best.words().as_deref(), Some("gold"));
+    // The page finds the marks and writes them down, and they hold when the games are gone.
     let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
     click(&mut screen, Target::Campaign);
+    check();
     fs::remove_file(saves.join("britain-001.campaign")).expect("gone");
     check();
+    let text = fs::read_to_string(saves.join(RECORD)).expect("it is there");
+    assert_eq!(text, before, "the medals' own file stays as it was");
+}
+
+/// A map of the campaign is begun with the bot beside the player from its page, and the bot can
+/// play each where the button says so.
+#[test]
+fn a_game_of_the_campaign_is_begun_together_with_the_bot() {
+    use rt3play::launch::campaign::STAGES;
+    let Some(home) = home() else { return };
+    let temp = Temp::new("campaign-with-the-bot");
+    for index in 0..STAGES.len() {
+        let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+        click(&mut screen, Target::Campaign);
+        click(&mut screen, Target::Stage(index));
+        let can = placed(&screen, Target::WithTheBot).enabled;
+        if can {
+            click(&mut screen, Target::WithTheBot);
+        }
+        let started = start(&mut screen, Target::Play).expect("a game");
+        let beside = started.pair.beside();
+        assert_eq!(beside.is_some(), can, "{}", STAGES[index].map);
+        assert!(started.pair.is_of_the_campaign());
+        let why = rt3ctl::player::why_not(started.host.session());
+        assert_eq!(why.is_none(), can, "{}: {why:?}", STAGES[index].map);
+    }
 }
 
 /// The sheet at the end of a game of the campaign says what is kept there, and has room for it.

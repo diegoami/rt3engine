@@ -1883,7 +1883,10 @@ impl Launcher {
 
     /// Whether the bot can play the map that is proposed.
     fn bot_can(&self) -> bool {
-        !matches!(OFFERS[self.offer].map, SCENARIO | BY_ORDERS)
+        let map = self
+            .stage()
+            .map_or(OFFERS[self.offer].map, |stage| stage.map);
+        !matches!(map, SCENARIO | BY_ORDERS)
     }
 
     /// Whether a new game begins with the bot beside the player.
@@ -2918,6 +2921,9 @@ impl Launcher {
                 };
                 let pair = shelf.create_with(&root, stage.map, true, SEED, choices)?;
                 pair.sign_for_the_campaign()?;
+                if self.with_the_bot() {
+                    pair.keep_beside(Some(""));
+                }
                 pair
             }
             Choice::Continue(index) => self

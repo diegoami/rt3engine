@@ -149,71 +149,102 @@ impl Best {
     }
 }
 
-/// What was reached on this machine, in a file beside the saved games.
+/// What was reached on this machine, in two files beside the saved games. The medals are in the
+/// one that every version has had, in its own form: whoever goes back to an older version, and
+/// comes again, loses none. How they were won stands in the other, which no older one knows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Record {
-    file: PathBuf,
+    dir: PathBuf,
     marks: BTreeMap<String, Best>,
-    /// It was written before medals were marked.
-    old: bool,
+    /// The maps of whose medal it is not written how it was won, or of another one: those are
+    /// taken for won alone until somebody looks.
+    unknown: BTreeSet<String>,
 }
 
-/// The file's name.
+/// The medals: a line for each map, `gold Go West!`.
 pub const RECORD: &str = "campaign.txt";
-/// Its first line, since it says which medals were won together with the bot.
-const MARKED: &str = "# with marks";
+/// What was won alone, and what together: `silver gold Go West!`, and `-` where there is nothing.
+pub const MARKS: &str = "campaign-together.txt";
+
+/// The map with a name, as far as it is one of the campaign's.
+fn known(map: &str) -> Option<String> {
+    let map = map.trim();
+    (STAGES.iter().any(|stage| stage.map == map)).then(|| map.to_string())
+}
+
+fn marked(word: &str) -> Option<Mark> {
+    Mark::ALL.into_iter().find(|mark| mark.name() == word)
+}
 
 impl Record {
-    /// Reads it: a line for each map and way of playing, `silver Go West!` and
-    /// `gold together Go West!`. A line that says nothing is passed by.
+    /// Reads both. A line that says nothing is passed by. Where they do not agree the medal is
+    /// that of the first file.
     pub fn beside(dir: &Path) -> Record {
-        let file = dir.join(RECORD);
-        let text = fs::read_to_string(&file).unwrap_or_default();
-        let line = |line: &str| {
-            let (word, map) = line.trim().split_once(' ')?;
-            let mark = Mark::ALL.into_iter().find(|mark| mark.name() == word)?;
-            let (map, played) = match map.trim().strip_prefix("together ") {
-                Some(map) => (map.trim(), Played::Together),
-                None => (map.trim(), Played::Alone),
+        let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let mut medals = BTreeMap::<String, Mark>::new();
+        for line in read(RECORD).lines() {
+            let Some((word, map)) = line.trim().split_once(' ') else {
+                continue;
             };
-            let known = STAGES.iter().any(|stage| stage.map == map);
-            known.then(|| (map.to_string(), mark, played))
-        };
-        let mut marks = BTreeMap::<String, Best>::new();
-        for (map, mark, played) in text.lines().filter_map(line) {
-            let best = marks.entry(map).or_default();
-            *best = best.with(mark, played);
+            if let Some((mark, map)) = marked(word).zip(known(map)) {
+                let best = medals.entry(map).or_insert(mark);
+                *best = mark.max(*best);
+            }
         }
-        let old = !marks.is_empty() && !text.lines().any(|line| line.trim() == MARKED);
-        let mut record = Record { file, marks, old };
-        if old {
-            record.look_back(dir);
+        let mut told = BTreeMap::<String, Best>::new();
+        for line in read(MARKS).lines() {
+            let mut words = line.trim().splitn(3, ' ');
+            let (alone, together) = (words.next(), words.next());
+            if let Some(map) = words.next().and_then(known) {
+                let [alone, together] = [alone, together].map(|word| word.and_then(marked));
+                told.insert(map, Best { alone, together });
+            }
         }
-        record
+        let (mut marks, mut unknown) = (BTreeMap::new(), BTreeSet::new());
+        for (map, medal) in medals {
+            let told = told.get(&map).copied();
+            let best = match told.filter(|best| best.mark() == Some(medal)) {
+                Some(best) => best,
+                None => {
+                    unknown.insert(map.clone());
+                    Best::default().with(medal, Played::Alone)
+                }
+            };
+            marks.insert(map, best);
+        }
+        Record {
+            dir: dir.to_path_buf(),
+            marks,
+            unknown,
+        }
     }
 
-    /// Marks the medals of an older file that were won together, as far as the games that are
-    /// still there show it. What nobody knows of stands unmarked.
-    fn look_back(&mut self, dir: &Path) {
-        let all = fs::read_dir(dir).into_iter().flatten().flatten();
+    /// Looks for how the medals were won of which that is not written, as far as the games that
+    /// are still there show it, and writes it down. What nobody knows of stands unmarked. It
+    /// reads those games, and so is no thing to do at each picture.
+    pub fn settle(&mut self) {
+        if self.unknown.is_empty() {
+            return;
+        }
+        let all = fs::read_dir(&self.dir).into_iter().flatten().flatten();
         let signs = all.map(|one| one.path());
         let signs = signs.filter(|path| path.extension().is_some_and(|end| end == "campaign"));
         // Each game with a medal: the map, the medal, and who played it.
         let won: Vec<(String, Mark, Played)> = signs
             .filter_map(|sign| {
-                let pair = Pair::new(dir, sign.file_stem()?.to_str()?);
+                let pair = Pair::new(&self.dir, sign.file_stem()?.to_str()?);
                 let about = pair.noted()?;
-                let word = about.outcome.strip_suffix(" medal won")?;
-                let mark = Mark::ALL.into_iter().find(|mark| mark.name() == word)?;
+                let mark = marked(about.outcome.strip_suffix(" medal won")?)?;
                 Some((about.scenario, mark, pair.played()))
             })
             .collect();
-        for (map, best) in &mut self.marks {
+        for map in std::mem::take(&mut self.unknown) {
+            let best = self.marks.entry(map.clone()).or_default();
             let Some(medal) = best.alone.filter(|mark| *mark > Mark::Lost) else {
                 continue;
             };
             let of = |played: Played| {
-                let own = won.iter().filter(|one| one.0 == *map && one.2 == played);
+                let own = won.iter().filter(|one| one.0 == map && one.2 == played);
                 own.map(|one| one.1).max()
             };
             let (alone, together) = (of(Played::Alone), of(Played::Together));
@@ -221,6 +252,8 @@ impl Record {
                 *best = Best { alone, together };
             }
         }
+        // That it cannot be written is no failure: it is looked for again.
+        let _ = self.write(MARKS);
     }
 
     /// The best on a map, whoever sat there.
@@ -234,40 +267,41 @@ impl Record {
 
     /// Notes how a game of the campaign ended, and who played it.
     pub fn note(&mut self, map: &str, mark: Mark, played: Played) -> Result<(), String> {
+        self.settle();
         let before = self.best(map);
         let best = before.with(mark, played);
-        if best == before && !self.old {
+        if best == before {
             return Ok(());
         }
         self.marks.insert(map.to_string(), best);
-        self.write()
-    }
-
-    /// Writes an older file anew with what was found out of it, while the games are there.
-    fn settle(&mut self) {
-        if self.old {
-            let _ = self.write();
+        if best.mark() != before.mark() {
+            self.write(RECORD)?;
         }
+        self.write(MARKS)
     }
 
-    fn write(&mut self) -> Result<(), String> {
-        let mut text = format!("{MARKED}\n");
-        for stage in &STAGES {
+    fn write(&self, name: &str) -> Result<(), String> {
+        let known = STAGES.iter().filter_map(|stage| {
             let best = self.best(stage.map);
-            if let Some(mark) = best.alone {
-                text += &format!("{} {}\n", mark.name(), stage.map);
-            }
-            if let Some(mark) = best.together {
-                text += &format!("{} together {}\n", mark.name(), stage.map);
-            }
-        }
+            let medal = best.mark()?.name();
+            let word = |mark: Option<Mark>| mark.map_or("-", Mark::name);
+            Some(match name {
+                MARKS => format!(
+                    "{} {} {}\n",
+                    word(best.alone),
+                    word(best.together),
+                    stage.map
+                ),
+                _ => format!("{medal} {}\n", stage.map),
+            })
+        });
+        let text: String = known.collect();
         // Whole or not at all: a file that is half written would take medals away.
-        let whole = self.file.with_extension("new");
+        let file = self.dir.join(name);
+        let whole = file.with_extension("new");
         fs::write(&whole, text)
-            .and_then(|()| rt3ctl::durable::rename_over(&whole, &self.file))
-            .map_err(|error| format!("{RECORD} could not be written: {error}"))?;
-        self.old = false;
-        Ok(())
+            .and_then(|()| rt3ctl::durable::rename_over(&whole, &file))
+            .map_err(|error| format!("{name} could not be written: {error}"))
     }
 
     /// The map that is proposed next: the first without a medal that can be played. `None`
@@ -355,7 +389,9 @@ impl Pair {
         let dir = self.checkpoint.parent();
         let dir = dir.filter(|_| self.is_of_the_campaign())?;
         let map = session.world().map_name.trim_end_matches(".gmp");
-        Record::beside(dir).best(map).words()
+        let mut record = Record::beside(dir);
+        record.settle();
+        record.best(map).words()
     }
 }
 
@@ -367,7 +403,8 @@ pub(super) struct Museum {
 }
 
 /// The layout, in pixels of the 800 × 600 window, as the launcher's own.
-const LEVELS: [i64; 4] = [232, 168, 336, 24];
+const LEVELS: [i64; 4] = [232, 168, 150, 24];
+const WHO: [i64; 4] = [386, 168, 182, 24];
 const FIRST_ROOM: i64 = 200;
 const LINE: i64 = 18;
 /// Between two rooms of a column.
@@ -444,6 +481,18 @@ impl Launcher {
         let level = format!("Level: {}", self.level.name());
         let has_level = self.stage().is_some_and(|stage| stage.map != SCENARIO);
         targets.push(placed(Target::Level, LEVELS, level, ready && has_level));
+        let words = match (self.bot_can(), self.with_the_bot()) {
+            (false, _) => "The bot cannot play it",
+            (true, true) => "Play with the bot: yes",
+            (true, false) => "Play with the bot: no",
+        };
+        let who = placed(
+            Target::WithTheBot,
+            WHO,
+            words.to_string(),
+            ready && self.bot_can(),
+        );
+        targets.push(who);
         targets.push(placed(Target::Play, BEGIN, "Play".to_string(), ready));
         targets.push(placed(Target::Back, BACK, "Back".to_string(), true));
         targets.push(placed(Target::Quit, QUIT, "Quit".to_string(), true));
@@ -691,6 +740,135 @@ mod tests {
         assert_eq!((read.next(), read.medals()), (Some(1), 1));
         let words = read.best("Go West!").words();
         assert_eq!(words.as_deref(), Some("gold, together; silver alone"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// How v0.12.0 reads and writes its medals: its code, from the tag.
+    mod v0_12_0 {
+        use super::super::{Mark, RECORD, STAGES};
+        use std::collections::BTreeMap;
+        use std::fs;
+        use std::path::{Path, PathBuf};
+
+        pub struct Record {
+            file: PathBuf,
+            marks: BTreeMap<String, Mark>,
+        }
+
+        impl Record {
+            pub fn beside(dir: &Path) -> Record {
+                let file = dir.join(RECORD);
+                let text = fs::read_to_string(&file).unwrap_or_default();
+                let line = |line: &str| {
+                    let (word, map) = line.trim().split_once(' ')?;
+                    let mark = Mark::ALL.into_iter().find(|mark| mark.name() == word)?;
+                    let known = STAGES.iter().any(|stage| stage.map == map.trim());
+                    known.then(|| (map.trim().to_string(), mark))
+                };
+                let mut marks = BTreeMap::new();
+                for (map, mark) in text.lines().filter_map(line) {
+                    let best = marks.entry(map).or_insert(mark);
+                    *best = mark.max(*best);
+                }
+                Record { file, marks }
+            }
+
+            pub fn mark(&self, map: &str) -> Option<Mark> {
+                self.marks.get(map).copied()
+            }
+
+            pub fn note(&mut self, map: &str, mark: Mark) -> Result<(), String> {
+                if self.mark(map).is_some_and(|before| before >= mark) {
+                    return Ok(());
+                }
+                self.marks.insert(map.to_string(), mark);
+                let known = STAGES.iter().filter_map(|stage| {
+                    let mark = self.mark(stage.map)?;
+                    Some(format!("{} {}\n", mark.name(), stage.map))
+                });
+                let text: String = known.collect();
+                let whole = self.file.with_extension("new");
+                fs::write(&whole, text)
+                    .and_then(|()| rt3ctl::durable::rename_over(&whole, &self.file))
+                    .map_err(|error| format!("{RECORD} could not be written: {error}"))
+            }
+        }
+    }
+
+    /// Whoever goes back and forth between v0.12.0 and this version loses no medal, whichever
+    /// of them writes; of the marks those hold whose medal is still the same.
+    #[test]
+    fn no_version_loses_a_medal() {
+        use Mark::{Bronze, Gold, Lost, Silver};
+        use Played::{Alone, Together};
+        let dir = std::env::temp_dir().join(format!("rt3play-versions-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let old = |map: &str| v0_12_0::Record::beside(&dir).mark(map);
+        let words = |map: &str| Record::beside(&dir).best(map).words();
+        let words = |map: &str| words(map).unwrap_or_default();
+        // The older one begins.
+        let mut first = v0_12_0::Record::beside(&dir);
+        first.note("Go West!", Silver).unwrap();
+        first.note("Texas Tea", Lost).unwrap();
+        let text = fs::read(dir.join(RECORD)).unwrap();
+        let mut new = Record::beside(&dir);
+        assert_eq!(new.mark("Go West!"), Some(Silver));
+        new.settle();
+        let kept = fs::read(dir.join(RECORD)).unwrap();
+        assert_eq!(kept, text, "only to look changes nothing in its file");
+        // Together, then: each medal is there for the older one.
+        new.note("Go West!", Gold, Together).unwrap();
+        new.note("Britain", Silver, Together).unwrap();
+        new.note("Dutchlantis", Bronze, Together).unwrap();
+        assert_eq!(old("Go West!"), Some(Gold));
+        assert_eq!(old("Britain"), Some(Silver));
+        assert_eq!(old("Dutchlantis"), Some(Bronze));
+        assert_eq!(old("Texas Tea"), Some(Lost));
+        // It writes: a map that is new, and one better than was won together.
+        let mut again = v0_12_0::Record::beside(&dir);
+        again.note("Germantown", Bronze).unwrap();
+        again.note("Britain", Gold).unwrap();
+        again.note("Go West!", Silver).unwrap();
+        assert_eq!(words("Go West!"), "gold, together; silver alone");
+        assert_eq!(words("Dutchlantis"), "bronze, together");
+        assert_eq!(words("Germantown"), "bronze");
+        assert_eq!(words("Britain"), "gold", "another medal: the mark is gone");
+        // And this one after it, with what it is told by both.
+        let mut new = Record::beside(&dir);
+        new.note("Central Pacific", Gold, Together).unwrap();
+        new.note("Dutchlantis", Bronze, Alone).unwrap();
+        assert_eq!(words("Dutchlantis"), "bronze");
+        for (map, mark) in [
+            ("Go West!", Gold),
+            ("Britain", Gold),
+            ("Germantown", Bronze),
+            ("Central Pacific", Gold),
+            ("Dutchlantis", Bronze),
+            ("Texas Tea", Lost),
+        ] {
+            assert_eq!(old(map), Some(mark), "{map}");
+            assert_eq!(Record::beside(&dir).mark(map), Some(mark), "{map}");
+        }
+        // Without the marks' file, or with one that is spoilt, the medals stand.
+        for spoilt in [
+            None,
+            Some("gold"),
+            Some("- lost Britain\n- gold Nowhere\nx y Go West!"),
+        ] {
+            let marks = dir.join(MARKS);
+            match spoilt {
+                None => fs::remove_file(&marks).unwrap(),
+                Some(text) => fs::write(&marks, text).unwrap(),
+            }
+            assert_eq!(words("Go West!"), "gold", "{spoilt:?}");
+            assert_eq!(words("Britain"), "gold", "{spoilt:?}");
+        }
+        // A medal that is no longer in the first file is none.
+        fs::write(dir.join(RECORD), "silver Go West!\n").unwrap();
+        fs::write(dir.join(MARKS), "silver gold Go West!\n- gold Britain\n").unwrap();
+        assert_eq!(words("Go West!"), "silver");
+        assert_eq!(Record::beside(&dir).mark("Britain"), None);
         fs::remove_dir_all(&dir).unwrap();
     }
 
