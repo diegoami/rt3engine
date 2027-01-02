@@ -587,9 +587,8 @@ impl Beside {
         let seconds = self.seconds(now_ms);
         self.written.push(whose::without(host.session(), seconds));
         (self.waits, self.late, self.without) = (false, true, self.month);
-        // What it knew before does not fit a game that goes on without its orders: one that is
-        // closed before its next look begins with a new one.
-        self.kept = Some(String::new());
+        // What is kept of it stays as it was after its last turn: opened from there it goes
+        // through the months since, as it does where the game went on with it.
         self.show(None, chrome, host);
         chrome.announce("You play this month without the bot", now_ms);
     }

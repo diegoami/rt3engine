@@ -1009,6 +1009,9 @@ fn the_bot_goes_on_after_a_month_without_it() {
     both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
     let month = |both: &Both| both.window.host.session().month();
     let (mut left, mut asked) = (0, 0);
+    // What is kept of the bot, as the program writes it beside the game.
+    let (mut kept, mut refused, mut opened) = (None, false, false);
+    let mut orders = 0;
     while month(&both) < 60 {
         both.now += 40;
         both.poll(Vec::new());
@@ -1024,10 +1027,42 @@ fn the_bot_goes_on_after_a_month_without_it() {
             if month(&both) % 3 == 1 {
                 both.click(Control::Plan(PlanDo::Without));
                 left += 1;
+                // Once the game is closed in such a month, and opened in the next but one.
+                if refused && !opened {
+                    opened = true;
+                    let now = month(&both);
+                    both.until("two months go by", |both| month(both) == now + 2);
+                    kept = both.beside.take_kept().or(kept);
+                    both.window.host.save().expect("kept");
+                    both.window = Window::new();
+                    both.window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
+                    let session = both.window.host.session();
+                    let known: &String = kept.as_ref().expect("it had a turn");
+                    assert!(!known.contains("\"no\":[]"), "it knows the No");
+                    both.beside = Beside::of_the_bot(session, Some(known)).expect("it plays on");
+                    both.window.chrome.set_options(options);
+                    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+                    let again = (0..2_000).find_map(|_| {
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                        both.poll(Vec::new());
+                        both.beside.take_kept()
+                    });
+                    let again = again.expect("it has looked");
+                    assert!(!again.contains("\"no\":[]"), "it still knows the No");
+                    kept = Some(again);
+                    orders = both.window.host.session().orders().len();
+                }
             }
         } else if both.asks() {
             asked += 1;
-            both.take();
+            kept = both.beside.take_kept().or(kept);
+            if refused {
+                both.take();
+            } else {
+                refused = true;
+                both.now += 600;
+                both.click(Control::Plan(PlanDo::None));
+            }
             let said = both.window.chrome.banner().unwrap_or_default();
             assert!(!said.starts_with("The bot could not"), "{said}");
         }
@@ -1038,9 +1073,9 @@ fn the_bot_goes_on_after_a_month_without_it() {
         }
     }
     println!("{left} months without it, {asked} questions");
-    assert!(left > 5 && asked > 3 && !both.beside.has_stopped());
+    assert!(opened && left > 5 && asked > 3 && !both.beside.has_stopped());
     let session = both.window.host.session();
-    assert!(session.built_stations().len() > 1, "it built");
+    assert!(session.orders().len() > orders, "it does something still");
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }
