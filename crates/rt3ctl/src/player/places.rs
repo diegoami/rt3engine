@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use engine::laying::Laying;
-use engine::session::{Building, Look, Session, SessionOrder, TakeDown};
+use engine::session::{Building, Look, Session, SessionOrder, TakeDown, WayEnd};
 use engine::track::{
     distance, station_track, StationRefusal, DRAWN_BASE, STATION_CATCHMENT, STATION_HALF_EXTENT,
     TERRAIN_CELL_UNITS,
@@ -112,6 +112,9 @@ impl Player {
     fn cheapest(&self, ends: [usize; 2]) -> Vec<(f64, [usize; 2])> {
         let [first, second] = ends.map(|town| self.choices(town));
         let stations = ends.map(|town| self.towns[town].station);
+        if self.looks_outward {
+            return self.cheapest_outward(stations, [first, second]);
+        }
         let priced = |pairs: Vec<[Choice; 2]>| prices(&self.session, stations, &pairs);
         let mut found: Vec<(f64, [usize; 2])> = Vec::new();
         for a in &first {
@@ -126,6 +129,67 @@ impl Player {
             let others = first.iter().filter(|one| one.0 != had);
             let pairs = others.filter_map(|a| Some([*a, *there?]));
             found.extend(priced(pairs.collect()));
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        found
+    }
+
+    /// The same, looked for outward from one place to all of the other town at once.
+    fn cheapest_outward(
+        &self,
+        stations: [Option<usize>; 2],
+        [first, second]: [Vec<Choice>; 2],
+    ) -> Vec<(f64, [usize; 2])> {
+        let laying = Laying::default();
+        let place = |station: Option<usize>, one: &Choice| match one.1 {
+            None => station.map(WayEnd::Station),
+            Some((at, heading)) => {
+                let [a, _, b] = station_track(at, heading);
+                Some(WayEnd::Stretch([a, b]))
+            }
+        };
+        // What the ways from one place to those of the other town would cost.
+        let prices = |from: Option<WayEnd>, to: Vec<(usize, Option<WayEnd>)>| {
+            let to: Vec<(usize, WayEnd)> = to
+                .into_iter()
+                .filter_map(|(nth, one)| Some((nth, one?)))
+                .collect();
+            let places: Vec<WayEnd> = to.iter().map(|one| one.1).collect();
+            let ways = from.map(|from| self.session.ways_to_places(from, &places, laying));
+            let ways = to.into_iter().zip(ways.unwrap_or_default());
+            let ways = ways.filter_map(|((nth, _), way)| {
+                Some((self.session.track_cost_for(&way?.points, laying), nth))
+            });
+            ways.collect::<Vec<(f64, usize)>>()
+        };
+        if let ([_, _, ..], [b]) = (&first[..], &second[..]) {
+            // From the one place to the many, and not from each of the many.
+            let all = first.iter().map(|a| (a.0, place(stations[0], a))).collect();
+            let all = prices(place(stations[1], b), all).into_iter();
+            let mut found: Vec<_> = all.map(|(cost, a)| (cost, [a, b.0])).collect();
+            found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            return found;
+        }
+        let mut found: Vec<(f64, [usize; 2])> = Vec::new();
+        for a in &first {
+            let all = second
+                .iter()
+                .map(|b| (b.0, place(stations[1], b)))
+                .collect();
+            let all = prices(place(stations[0], a), all).into_iter();
+            found = all.map(|(cost, b)| (cost, [a.0, b])).collect();
+            if !found.is_empty() {
+                break;
+            }
+        }
+        let best = found.iter().min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some([had, other]) = best.map(|(_, pair)| *pair) {
+            let others = first.iter().filter(|one| one.0 != had);
+            let others = others.map(|a| (a.0, place(stations[0], a))).collect();
+            let there = second.iter().find(|one| one.0 == other);
+            let from = there.and_then(|one| place(stations[1], one));
+            let all = prices(from, others).into_iter();
+            found.extend(all.map(|(cost, a)| (cost, [a, other])));
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         found

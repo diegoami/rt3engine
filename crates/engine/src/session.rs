@@ -115,7 +115,7 @@ pub use seeding::Barren;
 pub use shared::{Together, SHARED_TRACK_VERSION};
 pub use standing::{others_track, OthersTrack};
 pub use takedown::{Fate, TakeDown, TakeDownRefusal, TakenDown, Worth, A_BUILDING, A_PIECE};
-pub use ways::{Look, NoWay, Onto, OverOthers, OverOwn};
+pub use ways::{Look, NoWay, Onto, OverOthers, OverOwn, WayEnd};
 
 use crate::laying::Laying;
 use crate::standing::Railways;

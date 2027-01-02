@@ -312,3 +312,41 @@ fn a_lattice_corner_is_not_too_sharp_by_rounding() {
     }
     assert!(over > 0, "the rounding is met");
 }
+
+#[test]
+fn one_search_finds_the_ways_to_several_places() {
+    use engine::route::{find_route_within, find_routes_to, Bounds, Lines};
+    let session = session(true);
+    let world = session.track_world();
+    let from = (A, Some([1.0, 0.0]));
+    // Three places near each other, one on the lake and one far behind them.
+    let near = [[4400.0, 1700.0], [4500.0, 1750.0], [4450.0, 1850.0]];
+    let lake = [2100.0, 1500.0];
+    let far = [5500.0, 900.0];
+    let bounds = Bounds {
+        margin: 60,
+        states: usize::MAX,
+        tries: 1,
+        haste: 1.0,
+    };
+    let lines = Lines::new(std::iter::empty());
+    let alone = |to: WorldPoint| find_route_within(&world, [from, (to, None)], &lines, bounds);
+    // To one place it is the same search.
+    for to in near {
+        let one = find_routes_to(&world, from, &[(to, None)], (60, 1.0));
+        assert!(one[0].is_some());
+        assert_eq!(one, [alone(to)]);
+    }
+    // To several it finds each of them that the cheapest way leads near to.
+    let to: Vec<_> = near.iter().chain([&lake]).map(|to| (*to, None)).collect();
+    let all = find_routes_to(&world, from, &to, (60, 1.0));
+    assert_eq!(all[3], None, "no way leads into the lake");
+    for (to, one) in near.into_iter().zip(&all) {
+        let one = one.as_ref().unwrap();
+        assert_eq!(one.points.last(), Some(&to));
+        assert_eq!(one.length, alone(to).unwrap().length);
+    }
+    // Who is in reach of none of them has no way, and no search goes on without end.
+    let none = find_routes_to(&world, (lake, None), &[(far, None)], (60, 1.0));
+    assert_eq!(none, [None]);
+}

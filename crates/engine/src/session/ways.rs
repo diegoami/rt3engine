@@ -36,6 +36,14 @@ pub enum Look {
     Hasty,
 }
 
+/// An end of a line that is planned: a station that stands, or the two ends of a stretch where
+/// one could.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WayEnd {
+    Station(usize),
+    Stretch([WorldPoint; 2]),
+}
+
 impl Look {
     /// A way found in haste costs at most about so many times as much as the cheapest.
     pub const HASTE: f64 = 1.5;
@@ -364,6 +372,109 @@ impl Session {
             Some(ways.map(|way| (at, join, Some(way))))
         });
         ways.flatten().collect()
+    }
+
+    /// The way from one place to each of several that lie together, looked for in haste and with
+    /// one search outward for them all: `None` for those to which there is none, or only one that
+    /// costs much more than that to the others. What [`Session::way_between_by`],
+    /// [`Session::way_to_stretch`] and [`Session::way_between_stretches`] find with
+    /// [`Look::Hasty`] one by one, but it gives up only where the map ends.
+    pub fn ways_to_places(
+        &self,
+        from: WayEnd,
+        to: &[WayEnd],
+        laying: Laying,
+    ) -> Vec<Option<BuildTrackPath>> {
+        /// So many ends of the track it starts from are tried, the nearest first.
+        const TRIES: usize = 2;
+        const MARGIN: i64 = 60;
+        let world = self.track_world_for(laying);
+        let places = self.station_places();
+        let chain = |place: WayEnd| match place {
+            WayEnd::Station(id) => places.iter().find(|p| p.station == id).map(|p| p.chain),
+            WayEnd::Stretch(_) => None,
+        };
+        let joined_already = |one: WayEnd| chain(one).is_some() && chain(one) == chain(from);
+        let middle = |place: WayEnd| match place {
+            WayEnd::Station(id) => self.stands_at(id),
+            WayEnd::Stretch([a, b]) => Some([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]),
+        };
+        let none = || vec![None; to.len()];
+        let (Some(here), Some(there)) = (middle(from), to.first().and_then(|one| middle(*one)))
+        else {
+            return none();
+        };
+        let ends_of = |place: WayEnd, toward: WorldPoint, further: bool| match place {
+            WayEnd::Station(id) if further => joined(self.branches_further(id, toward)),
+            WayEnd::Station(id) => joined(self.outlets(id, toward)),
+            WayEnd::Stretch(stretch) => open_ends(stretch).unwrap_or_default(),
+        };
+        let grid = &self.world.terrain;
+        let lands = world.has_borders().then(|| {
+            let open = |at: WorldPoint| world.no_rights(at).is_none();
+            Lands::of(open, grid.cols, grid.rows)
+        });
+        let look = |further: bool| {
+            let mut starts = ends_of(from, there, further);
+            let ends = to
+                .iter()
+                .enumerate()
+                .filter(|(_, one)| !joined_already(**one));
+            let ends: Vec<(usize, End)> = ends
+                .flat_map(|(nth, one)| {
+                    let ends = ends_of(*one, here, further).into_iter();
+                    ends.map(move |end| (nth, end))
+                })
+                .collect();
+            let near = |start: &End| {
+                let all = ends.iter().map(|(_, end)| distance(start.0, end.0));
+                all.fold(f64::INFINITY, f64::min)
+            };
+            starts.sort_by(|a, b| near(a).total_cmp(&near(b)));
+            for start in starts.iter().take(TRIES) {
+                let apart = |end: &End| {
+                    let lands = lands.as_ref();
+                    lands.is_some_and(|all| all.part(start.0, end.0))
+                };
+                let ends: Vec<&(usize, End)> = ends.iter().filter(|(_, end)| !apart(end)).collect();
+                if ends.is_empty() {
+                    continue;
+                }
+                let goals: Vec<_> = ends.iter().map(|(_, end)| (end.0, end.2)).collect();
+                let limits = (MARGIN, Look::HASTE);
+                let routes = route::find_routes_to(&world, (start.0, start.2), &goals, limits);
+                let mut found: Vec<Option<(f64, BuildTrackPath)>> = vec![None; to.len()];
+                for ((nth, end), route) in ends.into_iter().zip(routes) {
+                    let Some(route) = route else { continue };
+                    let mut points = crate::curve::round(&route.points, start.2, end.2, &world);
+                    on_the_grid(&mut points);
+                    points.extend(end.3);
+                    points.splice(0..0, start.3);
+                    let joins = [start.1, end.1];
+                    let path = BuildTrackPath { points, joins };
+                    let checked = self.network.check_order(&path, &world);
+                    let planned = joins == [None, None] && checked == Err(Refusal::Unconnected);
+                    if !planned && !matches!(checked, Ok(()) | Err(Refusal::TooExpensive(_))) {
+                        continue;
+                    }
+                    let cost = self.track_cost_for(&path.points, laying);
+                    if found[*nth].as_ref().is_none_or(|(least, _)| cost < *least) {
+                        found[*nth] = Some((cost, path));
+                    }
+                }
+                if found.iter().any(Option::is_some) {
+                    return Some(found.into_iter().map(|one| Some(one?.1)).collect());
+                }
+            }
+            None
+        };
+        // Its ends may be shut in by houses: then track leaves the line further out.
+        let stations = std::iter::once(&from).chain(to);
+        let stations = stations.filter(|one| matches!(one, WayEnd::Station(_)));
+        let further = stations.count() == 1;
+        look(false)
+            .or_else(|| further.then(|| look(true)).flatten())
+            .unwrap_or_else(none)
     }
 
     /// The path between two stretches where no stations are yet, over the whole of both: what

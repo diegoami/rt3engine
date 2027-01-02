@@ -435,6 +435,8 @@ struct Player {
     knows_makers: bool,
     /// Whether it reckons that prices come together where trains run: version 14.
     gains_fade: bool,
+    /// Whether it compares the places for a station by one search to all of them (`places.rs`).
+    looks_outward: bool,
     /// The first line of all, for the record.
     first_line: Option<first::First>,
     /// Every new line with what it was to bring and what came, for the record.
@@ -960,6 +962,7 @@ impl Player {
             stops_at_works: false,
             knows_makers: false,
             gains_fade: false,
+            looks_outward: false,
             first_line: None,
             lines: Vec::new(),
             goods_alone: false,
@@ -1165,6 +1168,7 @@ impl Player {
         again.stops_at_works = self.stops_at_works;
         again.knows_makers = self.knows_makers;
         again.gains_fade = self.gains_fade;
+        again.looks_outward = self.looks_outward;
         again.first_line = self.first_line.take();
         again.lines = std::mem::take(&mut self.lines);
         again.stops = std::mem::take(&mut self.stops);
@@ -3889,8 +3893,9 @@ mod tests {
         let start = player.session.built_stations().len();
         let mut spent = [0.0; 2];
         for pair in pairs.into_iter().take(12) {
-            let [nearest, cheapest] = [false, true].map(|further| {
-                player.looks_further = further;
+            let ways = [(false, false), (true, false), (true, true)];
+            let [nearest, cheapest, outward] = ways.map(|(further, outward)| {
+                (player.looks_further, player.looks_outward) = (further, outward);
                 let cost = player.lay(pair, f64::INFINITY);
                 assert!(player.place.is_empty());
                 assert_eq!(player.open(pair), cost.is_some());
@@ -3909,6 +3914,7 @@ mod tests {
                 cost
             });
             assert!(cheapest.is_some() || nearest.is_none(), "{pair:?} is lost");
+            assert!(outward.is_some() || cheapest.is_none(), "{pair:?} is lost");
             if let (Some(nearest), Some(cheapest)) = (nearest, cheapest) {
                 spent[0] += nearest;
                 spent[1] += cheapest;

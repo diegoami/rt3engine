@@ -300,6 +300,29 @@ pub fn find_route_within(
     search(world, ends, over, limits, &mut known)
 }
 
+/// The ways from one place to several that lie together, such as the places for a station of a
+/// town, by a single search that `haste` and `margin` say as [`Bounds`] does, with no bound to
+/// its states. Each way costs at most about `haste` times as much as the cheapest there is. Once
+/// one is found, the search goes on only for as much more as a way on level ground from the one
+/// end of them all to the other would cost: a place that is so much dearer to come to has
+/// `None`, as one has that no way leads to.
+pub fn find_routes_to(
+    world: &dyn TrackWorld,
+    from: (WorldPoint, Option<WorldPoint>),
+    to: &[(WorldPoint, Option<WorldPoint>)],
+    (margin, haste): (i64, f64),
+) -> Vec<Option<Route>> {
+    if world.no_rights(from.0).is_some() {
+        return vec![None; to.len()];
+    }
+    let over = match world.bridge_year() {
+        None => Over::Land { longest: f64::MAX },
+        Some(_) => Over::Water { weight: 1.0 },
+    };
+    let limits = (margin, usize::MAX, haste);
+    search_all(world, from, to, over, limits, &mut Known::default())
+}
+
 /// The lines that are there, by the terrain cells they run through, for a search that keeps
 /// off them.
 pub struct Lines {
@@ -517,11 +540,24 @@ const WET: f64 = f64::NEG_INFINITY;
 
 fn search(
     world: &dyn TrackWorld,
-    [(from, leaving), (to, meeting)]: [(WorldPoint, Option<WorldPoint>); 2],
+    [from, to]: [(WorldPoint, Option<WorldPoint>); 2],
+    over: Over,
+    limits: (i64, usize, f64),
+    known: &mut Known,
+) -> Option<Route> {
+    search_all(world, from, &[to], over, limits, known).remove(0)
+}
+
+/// The search itself, for the way to each of the places `to`, of which there is one at least.
+fn search_all(
+    world: &dyn TrackWorld,
+    (from, leaving): (WorldPoint, Option<WorldPoint>),
+    to: &[(WorldPoint, Option<WorldPoint>)],
     over: Over,
     (margin, most, haste): (i64, usize, f64),
     known: &mut Known,
-) -> Option<Route> {
+) -> Vec<Option<Route>> {
+    let mut routes: Vec<Option<Route>> = vec![None; to.len()];
     // How far the leg from `at` to `next` turns from the track that ends at
     // `at`, against the limit.
     let runs_on = |at: WorldPoint, out: Option<WorldPoint>, next: WorldPoint| {
@@ -534,19 +570,28 @@ fn search(
     let in_the_way =
         |a: WorldPoint, b: WorldPoint| obstacles.crossed(a, b) || is_built_over(a, b, world);
     let vertex = |i: i64, j: i64| [from[0] + i as f64 * grain, from[1] + j as f64 * grain];
-    let target = (
-        ((to[0] - from[0]) / grain).round() as i64,
-        ((to[1] - from[1]) / grain).round() as i64,
-    );
-    let (min_i, max_i) = (target.0.min(0) - margin, target.0.max(0) + margin);
-    let (min_j, max_j) = (target.1.min(0) - margin, target.1.max(0) + margin);
+    let target = |to: WorldPoint| {
+        (
+            ((to[0] - from[0]) / grain).round() as i64,
+            ((to[1] - from[1]) / grain).round() as i64,
+        )
+    };
+    let targets = || to.iter().map(|one| target(one.0));
+    let reach = |parts: &dyn Fn((i64, i64)) -> i64| {
+        let (least, greatest) = targets().map(parts).fold((0, 0), |(a, b), part| {
+            (std::cmp::min(a, part), std::cmp::max(b, part))
+        });
+        (least - margin, greatest + margin)
+    };
+    let (min_i, max_i) = reach(&|(i, _)| i);
+    let (min_j, max_j) = reach(&|(_, j)| j);
     let (width, height) = ((max_i - min_i + 1) as usize, (max_j - min_j + 1) as usize);
     let index =
         |i: i64, j: i64, d: usize| (((j - min_j) as usize * width) + (i - min_i) as usize) * 8 + d;
     let total = width * height * 8;
     // Whether the last segment can run from a state to the exact point, before the whole
     // path is judged.
-    let may_end = |i: i64, j: i64, d: usize| {
+    let may_end = |i: i64, j: i64, d: usize, (to, meeting): (WorldPoint, Option<WorldPoint>)| {
         let here = vertex(i, j);
         distance(here, to) <= 1.5 * grain
             && distance(here, to) > 0.0
@@ -560,15 +605,26 @@ fn search(
     };
     // The search ends nowhere else, so where none can it would look at all there is for
     // nothing: a building or water often stands before one end of a station's track.
-    let around = (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j)));
-    let mut around = around.map(|(i, j)| (target.0 + i, target.1 + j));
-    if !around.any(|(i, j)| (0..8).any(|d| may_end(i, j, d))) {
-        return None;
+    let can_end = |nth: &usize| {
+        let (i, j) = target(to[*nth].0);
+        let around = (-2..=2).flat_map(|di| (-2..=2).map(move |dj| (i + di, j + dj)));
+        let mut around = around.flat_map(|(i, j)| (0..8).map(move |d| (i, j, d)));
+        around.any(|(i, j, d)| may_end(i, j, d, to[*nth]))
+    };
+    let mut left: Vec<usize> = (0..to.len()).filter(can_end).collect();
+    if left.is_empty() {
+        return routes;
     }
+    // How far it still is at least, to the nearest of them.
+    let ends: Vec<WorldPoint> = left.iter().map(|nth| to[*nth].0).collect();
+    let far = |at: WorldPoint| {
+        let all = ends.iter().map(|to| distance(at, *to));
+        all.fold(f64::INFINITY, f64::min)
+    };
     let mut best = vec![f64::INFINITY; total];
     let mut parent = vec![usize::MAX; total];
     let mut open = BinaryHeap::new();
-    let estimate = |i: i64, j: i64| haste * distance(vertex(i, j), to);
+    let estimate = |i: i64, j: i64| haste * far(vertex(i, j));
     for d in 0..8 {
         let state = index(0, 0, d);
         best[state] = 0.0;
@@ -596,7 +652,10 @@ fn search(
         };
     }
     let Known {
-        steps, far, lines, ..
+        steps,
+        far: crossed,
+        lines,
+        ..
     } = known;
     let rates = rates(world);
     let by_piece = world.piece_factors().is_some();
@@ -667,12 +726,15 @@ fn search(
         };
         Some((far, price / rates.track_per_unit + GRADE_COST * climb))
     };
-    let mut finish: Option<usize> = None;
+    // No way is looked for that costs more than this, once there is one.
+    let apart = |a: &WorldPoint| ends.iter().map(|b| distance(*a, *b)).fold(0.0, f64::max);
+    let across = haste * ends.iter().map(apart).fold(0.0, f64::max);
+    let mut dearest = f64::INFINITY;
     let mut taken = 0;
     while let Some(Entry { state, cost }) = open.pop() {
         taken += 1;
-        if taken > most {
-            return None;
+        if taken > most || cost > dearest {
+            break;
         }
         let (i, j, d) = decode(state);
         let here = vertex(i, j);
@@ -684,10 +746,19 @@ fn search(
         // and the whole path is then judged by the track rules' own
         // geometry check, so the search returns nothing the session would
         // refuse.
-        if may_end(i, j, d)
-            && validate_prefix(&path_to(state, &parent, &decode, &vertex, to), world).is_ok()
-        {
-            finish = Some(state);
+        left.retain(|nth| {
+            if !may_end(i, j, d, to[*nth]) {
+                return true;
+            }
+            let points = path_to(state, &parent, &decode, &vertex, to[*nth].0);
+            if validate_prefix(&points, world).is_err() {
+                return true;
+            }
+            dearest = dearest.min(best[state] + across);
+            routes[*nth] = Some(measured(points, world));
+            false
+        });
+        if left.is_empty() {
             break;
         }
         for (e, (di, dj)) in DIRECTIONS.iter().enumerate() {
@@ -717,7 +788,7 @@ fn search(
                 Over::Land { longest } => {
                     let least = || {
                         let next = vertex(ni, nj);
-                        distance(from, next) + distance(next, to)
+                        distance(from, next) + far(next)
                     };
                     if cost < 0.0 || (longest < f64::MAX && least() > longest) {
                         continue;
@@ -727,7 +798,7 @@ fn search(
                     if cost == WET {
                         *known = match crossing(i, j, e) {
                             Some((count, cost)) => {
-                                far.insert(edge, count);
+                                crossed.insert(edge, count);
                                 -cost
                             }
                             None => f64::INFINITY,
@@ -736,7 +807,7 @@ fn search(
                     if known.is_infinite() {
                         continue;
                     }
-                    let count = far[&edge];
+                    let count = crossed[&edge];
                     (ni, nj) = (i + count * di, j + count * dj);
                     cost = -*known * weight;
                 }
@@ -757,20 +828,20 @@ fn search(
             }
         }
     }
-    let simple = path_to(finish?, &parent, &decode, &vertex, to);
-    let length = simple
-        .windows(2)
-        .map(|pair| distance(pair[0], pair[1]))
-        .sum();
-    let steepest = simple
-        .windows(2)
-        .map(|pair| steepest_grade(pair[0], pair[1], world))
-        .fold(0.0, f64::max);
-    Some(Route {
-        points: simple,
+    routes
+}
+
+/// A route by its vertices.
+fn measured(points: Vec<WorldPoint>, world: &dyn TrackWorld) -> Route {
+    let legs = || points.windows(2);
+    let length = legs().map(|pair| distance(pair[0], pair[1])).sum();
+    let grades = legs().map(|pair| steepest_grade(pair[0], pair[1], world));
+    let steepest_grade = grades.fold(0.0, f64::max);
+    Route {
+        points,
         length,
-        steepest_grade: steepest,
-    })
+        steepest_grade,
+    }
 }
 
 /// The route that ends at `state` and then at `end`: the vertices from the

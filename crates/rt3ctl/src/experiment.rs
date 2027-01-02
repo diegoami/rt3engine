@@ -129,7 +129,7 @@ impl Config {
                     "objective-1" => Strategy::ObjectiveSeeing,
                     "freight" => Strategy::Freight,
                     _ => return Err(
-                        "choose scripted, objective, objective-1, objective-8, objective-10, objective-11, objective-12, objective-13, freight or investor"
+                        "choose scripted, objective, objective-1, objective-8, objective-10, objective-11, objective-12, objective-13, objective-15, freight or investor"
                             .into(),
                     ),
                 },
