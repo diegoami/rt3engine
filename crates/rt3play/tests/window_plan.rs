@@ -455,6 +455,7 @@ impl Partner for MadeUp {
         let orders = MadeUp::own(session);
         let did = orders.iter().map(|_| "A station has a name".to_string());
         Turn {
+            goes_on: false,
             did: did.collect(),
             orders,
             proposal: asks.then(|| Proposal {
@@ -509,6 +510,7 @@ impl Partner for MadeUp {
         };
         Ok(Turn {
             orders,
+            goes_on: false,
             did: Vec::new(),
             proposal: None,
         })
@@ -898,15 +900,20 @@ fn one_need_not_wait_for_the_bot() {
     struct Slow(MadeUp, std::sync::mpsc::Receiver<()>);
     impl Partner for Slow {
         fn go_on(&mut self, session: &Session) -> Turn {
-            self.1.recv().expect("let go");
+            // Where the test is over nobody lets it go.
+            let _ = self.1.recv();
             self.0.go_on(session)
         }
         fn nudge(&self, id: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
             self.0.nudge(id, nth, nudges)
         }
         fn answer(&mut self, game: &Session, id: &Id, a: Answer) -> Result<Turn, Refused> {
-            self.1.recv().expect("let go");
-            self.0.answer(game, id, a)
+            // What was taken comes at once, and what it thinks next by itself.
+            let turn = self.0.answer(game, id, a)?;
+            Ok(Turn {
+                goes_on: true,
+                ..turn
+            })
         }
     }
     let (go, wait) = std::sync::mpsc::channel();
@@ -971,12 +978,28 @@ fn one_need_not_wait_for_the_bot() {
     go.send(()).expect("it waits");
     both.until("it asks", Both::asks);
     assert_eq!(tick(&both) % 30, 0);
-    // An answer is waited for: what was taken is not to be lost.
+    // What is taken is built at once; what comes next need not be waited for either, and nothing
+    // of what was taken is lost by that.
     both.take();
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        both.poll(Vec::new());
+        if both.built() == 2 {
+            break;
+        }
+    }
+    assert!(
+        both.built() == 2 && both.beside.thinks(),
+        "it stands while it thinks"
+    );
+    let orders = both.window.host.session().orders().len();
     polls(&mut both, 60);
-    assert!(both.beside.thinks() && both.window.chrome.rect_of(without).is_none());
-    go.send(()).expect("it waits");
-    both.until("the line is built", |both| both.built() == 2);
+    assert_eq!(tick(&both) % 30, 0, "the clock stands");
+    both.click(without);
+    assert!(!both.beside.thinks());
+    let now = month(&both);
+    both.until("the month goes on", |both| month(both) == now + 1);
+    assert_eq!(both.window.host.session().orders().len(), orders);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

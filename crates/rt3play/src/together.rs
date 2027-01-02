@@ -688,7 +688,12 @@ impl Beside {
             self.write_down(open, &Answer::Take(0), true, chrome, host);
             return self.send(Ask::Answer(session, id, Answer::Take(0)));
         }
+        let goes_on = turn.goes_on && open.is_none();
         self.show(open, chrome, host);
+        if goes_on {
+            // What was taken stands on the map already, while it thinks of what comes next.
+            return self.look_again(host);
+        }
         // All of them in one view, or else the one in hand, and then each that is taken in hand.
         let free = chrome.beside_the_plan();
         // Where others come still there is no view of all yet.

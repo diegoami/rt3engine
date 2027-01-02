@@ -83,7 +83,7 @@ What it does not ask, it does by itself, and tells you.
 
 On a large map it can take half a minute. The clock stands meanwhile, and you can move the map and look at everything. After a second the window says how long it has thought, with a button **Play on without it this month**: the clock runs, you decide, and on the first of the next month the bot is there again. What it thought of is dropped; what you refused before it still knows, also if you close the game in such a month.
 
-The button is not there while the bot carries out an answer of yours.
+What you take is built at once, and stands on the map while the bot thinks about the next question. The button is there then too.
 
 ## Who decides what
 
