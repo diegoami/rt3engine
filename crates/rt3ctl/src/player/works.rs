@@ -13,7 +13,7 @@ use engine::track::{distance, TERRAIN_CELL_UNITS};
 
 use serde_json::json;
 
-use super::{together, Player};
+use super::{together, Area, Player};
 use crate::goal::{Goal, What};
 
 /// The least part of its price an industry earned a year for the player to buy
@@ -117,6 +117,9 @@ impl Player {
             let rights = self.session.rights();
             rights.is_none_or(|rights| rights.lacking(one.at).is_none())
         };
+        if self.leaves(Area::Industry) {
+            return Vec::new();
+        }
         let all = self.session.industries().into_iter();
         all.filter(|one| one.price.is_some_and(|price| price as f64 <= most) && fits(one))
             .filter(|one| {
@@ -221,7 +224,7 @@ impl Player {
         let Some(rules) = self.session.industry_rules() else {
             return 0.0;
         };
-        if rules.bars_building || short <= 0.0 {
+        if rules.bars_building || short <= 0.0 || self.leaves(Area::Industry) {
             return 0.0;
         }
         // While there is time, what earns comes between two works for the goal.

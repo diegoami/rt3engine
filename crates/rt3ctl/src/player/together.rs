@@ -47,9 +47,9 @@ pub(super) const OTHER_ENDS: usize = 8;
 /// What a proposal is about, for who decides it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Area {
-    /// New lines, further trains, stations at industry, second tracks and wires.
+    /// New lines, each with its first train, stations at industry, second tracks and wires.
     Lines,
-    /// Trains that stand, that earn little or that are old.
+    /// Further trains on lines that stand, and what becomes of the trains there are.
     Trains,
     /// Towers and sheds, and idle track that is taken down.
     Service,
@@ -74,6 +74,45 @@ impl Area {
         Area::Goal,
         Area::MapQuestion,
     ];
+
+    /// The area of an order, whatever it is given for.
+    pub(super) fn of(order: &SessionOrder) -> Option<Area> {
+        Some(match order {
+            SessionOrder::BuildTrackPath(_)
+            | SessionOrder::LayTrack { .. }
+            | SessionOrder::DoubleTrack { .. }
+            | SessionOrder::Electrify { .. }
+            | SessionOrder::BuildStation { .. }
+            | SessionOrder::BuildTracksideStation { .. }
+            | SessionOrder::BuildStationOnTrack { .. }
+            | SessionOrder::EnlargeStation { .. }
+            | SessionOrder::TakeDownBuilding { .. } => Area::Lines,
+            SessionOrder::BuyTrain { .. }
+            | SessionOrder::AssignSchedule { .. }
+            | SessionOrder::RetireTrain { .. }
+            | SessionOrder::ReplaceLocomotive { .. }
+            | SessionOrder::ChooseCargo { .. }
+            | SessionOrder::SetPriority { .. } => Area::Trains,
+            SessionOrder::BuildService { .. }
+            | SessionOrder::TakeDownTrack { .. }
+            | SessionOrder::TakeDownStation { .. }
+            | SessionOrder::TakeDownService { .. } => Area::Service,
+            SessionOrder::BuyIndustry { .. }
+            | SessionOrder::BuildIndustry { .. }
+            | SessionOrder::SellIndustry { .. }
+            | SessionOrder::UpgradeIndustry { .. } => Area::Industry,
+            SessionOrder::BuyAccess { .. } => Area::Goal,
+            SessionOrder::Deal(
+                Deal::OfferMerger { .. }
+                | Deal::BuySharesOf { .. }
+                | Deal::SellSharesOf { .. }
+                | Deal::BuyRailway { .. }
+                | Deal::TakeOver { .. },
+            ) => Area::Companies,
+            SessionOrder::Deal(_) => Area::Money,
+            _ => return None,
+        })
+    }
 
     pub(super) fn word(self) -> &'static str {
         match self {
@@ -268,6 +307,11 @@ pub struct Turn {
 pub(super) struct Beside {
     /// The trains that the person looks after.
     pub trains: BTreeSet<usize>,
+    /// What they do alone, and the bot never.
+    pub mine: BTreeSet<Area>,
+    /// It builds to look, or buys the train that a new line comes with.
+    pub looks: bool,
+    pub comes_with: bool,
     /// What they do not want.
     pub refused: Shuns,
     /// The answers they gave to questions of the map, and those that were answered without them.
@@ -333,6 +377,14 @@ impl Deed {
             ..Wish::default()
         };
         Deed::Line(plan, wish)
+    }
+
+    fn area(&self) -> Area {
+        match self {
+            Deed::Line(plan, _) if plan.joined => Area::Trains,
+            Deed::Line(..) | Deed::Stop(_) => Area::Lines,
+            Deed::Works(_) => Area::Industry,
+        }
     }
 
     /// Two of the same kind are the same where this is.
@@ -539,6 +591,17 @@ impl Together {
     /// Who decides in an area from the next question on.
     pub fn who(&mut self, area: Area, who: Who) {
         self.who.insert(area, who);
+        self.tell_whose();
+        // What is asked now was weighed without that.
+        self.open = None;
+    }
+
+    /// Lets the bot know what the player does alone.
+    pub(super) fn tell_whose(&mut self) {
+        let mine = self.who.iter().filter(|(_, who)| **who == Who::Me);
+        // A question of the map has to be answered.
+        let mine = mine.filter(|(area, _)| **area != Area::MapQuestion);
+        self.bot.beside.mine = mine.map(|(area, _)| *area).collect();
     }
 
     /// How much is asked from the next question on, in the areas where [`Who::Ask`] stands.
@@ -832,9 +895,9 @@ impl Together {
             return;
         };
         let who = |area: Area| self.who[&area];
-        let in_one = [Area::Money, Area::Lines, Area::Industry]
-            .iter()
-            .all(|area| who(*area) == Who::Ask);
+        // What the bot does without a word is no part of a question.
+        let in_one = [Area::Money, Area::Lines, Area::Trains, Area::Industry];
+        let in_one = in_one.iter().all(|area| who(*area) != Who::Bot);
         if step == Step::Borrow && self.asks != Asks::Everything && in_one {
             let pot = self.try_pot();
             let lines: Vec<Choice> = pot.parts.clone();
@@ -847,12 +910,18 @@ impl Together {
             return;
         }
         let refused = self.no_steps.contains_key(&step);
-        if who(area) == Who::Me || refused {
+        // Money is put into lines, trains or industry: the one may be the bot's where the other is not.
+        let passed = who(area) == Who::Me && !matches!(step, Step::Grow(_));
+        if passed || refused {
             self.step = self.bot.pass_over(step, &mut self.month, false);
             return;
         }
         let scene = self.scene(step);
         let own = try_step(scene);
+        let area = match (&own.bot.beside.did, step) {
+            (Some(deed), Step::Grow(_)) => deed.area(),
+            _ => area,
+        };
         let first = (!own.orders.is_empty()).then(|| describe(scene, &own));
         let asked =
             who(area) == Who::Ask && first.as_ref().is_some_and(|one| self.is_asked(area, one));
@@ -950,7 +1019,10 @@ impl Together {
             main: None,
         };
         while let Some(step) = pot.own.next.filter(|step| step.takes_money()) {
-            if self.no_steps.contains_key(&step) {
+            let mine = step
+                .area(&pot.own.month)
+                .is_some_and(|area| self.who[&area] == Who::Me);
+            if self.no_steps.contains_key(&step) || (mine && !matches!(step, Step::Grow(_))) {
                 let Tried { bot, month, .. } = &mut pot.own;
                 pot.own.next = bot.pass_over(step, month, false);
                 continue;
@@ -2426,5 +2498,74 @@ mod tests {
         let large = |all: &[SessionOrder]| all.iter().filter(|one| is_large(one)).count();
         assert_eq!(given[..line.orders.len()], line.orders[..]);
         assert_eq!(large(&given), large(&line.orders));
+    }
+
+    /// What the player does alone the bot never does, whatever it would be for; and it does it where
+    /// it may, so that this can fail.
+    #[test]
+    fn what_the_player_does_alone_the_bot_never_does() {
+        let played = |map: &str, seed: u64, months: u32, mine: Option<Area>, rest: Who| {
+            let mut game = begun(map, seed)?;
+            game.bot.asks(Asks::LargeThings);
+            for area in Area::ALL {
+                game.bot.who(area, rest);
+            }
+            if let Some(mine) = mine {
+                game.bot.who(mine, Who::Me);
+            }
+            let has = game.session.orders().len();
+            for _ in 0..months {
+                let mut next = game.go_on();
+                while let Some(one) = next {
+                    for choice in one.choices.iter().filter(|_| mine.is_some()) {
+                        let all = choice.orders.iter().filter_map(Area::of);
+                        // A new line comes with its train.
+                        let mut all = all.filter(|area| *area != Area::Trains);
+                        assert!(!all.any(|area| Some(area) == mine), "{mine:?}: {choice:?}");
+                    }
+                    next = game.say(&one, Answer::Take(0));
+                }
+                game.run_on();
+            }
+            Some(stayed(&game.session, has))
+        };
+        let areas = [
+            (Area::Lines, "British Isles", 465, 62),
+            (Area::Industry, "British Isles", 465, 62),
+            (Area::Money, "British Isles", 465, 62),
+            (Area::Trains, "British Isles", 465, 62),
+            (Area::Service, "British Isles", 465, 62),
+            (Area::Companies, "Britain", 462, 26),
+            (Area::Goal, "Alternate USA", 465, 14),
+        ];
+        let is = |one: &&SessionOrder, area: Area| Area::of(one) == Some(area);
+        for (area, map, seed, months) in areas {
+            let Some(all) = played(map, seed, months, None, Who::Bot) else {
+                return;
+            };
+            assert!(all.iter().any(|one| is(&one, area)), "{area:?} on {map}");
+            for rest in [Who::Bot, Who::Ask] {
+                let all = played(map, seed, months, Some(area), rest).unwrap();
+                let count = all.iter().filter(|one| is(one, area)).count();
+                if area != Area::Trains {
+                    assert_eq!(count, 0, "{area:?} {rest:?}: {all:?}");
+                    continue;
+                }
+                // The first train of each new line or station, and no more.
+                let buys = |one: &&SessionOrder| matches!(one, SessionOrder::BuyTrain { .. });
+                let begins = |one: &&SessionOrder| {
+                    matches!(
+                        one,
+                        SessionOrder::BuildTrackPath(_)
+                            | SessionOrder::LayTrack { .. }
+                            | SessionOrder::BuildStationOnTrack { .. }
+                    )
+                };
+                let bought = all.iter().filter(buys).count();
+                assert!(bought > 0 && bought <= all.iter().filter(begins).count());
+                let gives_up = |one: &SessionOrder| matches!(one, SessionOrder::RetireTrain { .. });
+                assert!(!all.iter().any(gives_up));
+            }
+        }
     }
 }
