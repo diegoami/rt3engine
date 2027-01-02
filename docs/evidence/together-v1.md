@@ -19,6 +19,12 @@
 
 Lines, further trains, stations at industry and industry stand beside each other in one question. What goes as a group (trains that are sent elsewhere, old locomotives, idle track, shares and dividends) is taken as the bot would do it, or left.
 
+**How much is asked** is one choice of three, and what is not asked the bot does by itself and says:
+
+- **the large things,** the first at every start: a new line, an industry, rights, another company, a loan, going bankrupt, what the map asks, and what costs more than a quarter of the cash there is. Where a month's money goes, loan, lines, trains, second tracks and industry together, is **one** question here: the first choice is all that the bot would do with it, told thing by thing. Any other choice is done alone, and no more of that money is spent this month than it shows.
+- **everything,** each step by itself;
+- **what the medal hangs on:** what it asks for beyond money, what the map asks, and the large things while there is no cash left.
+
 **A change** (locomotive, cars, cargo, number of trains, size of the stations, a second track, other ends) is reckoned anew by the same rules with what is fixed, and tried, before it is shown.
 
 **No** means none of these for a year, or for three months where a medal hangs on it or it is a loan; and the month is thought on from there. **The player's own orders** reach the bot by the game's log, to the tick: it weighs anew, and a train that the player buys or sends is theirs until they give it to the bot. **An answer to a question that is gone** changes nothing.
@@ -35,6 +41,7 @@ Lines, further trains, stations at industry and industry stand beside each other
 
 1. The bot alone ends in the same digest before this change (8b37fe24) and with it, in all 34.
 2. The same games with every first choice taken from outside, as a window would, end in that digest too, in all 34; and each month the bot's own copy is the game. At every question the bot is made again from what it wrote down, and asked again as if all dice that have not fallen yet fell otherwise: the proposal is the same in every field, and so is what one change would make of its first choice.
-3. Somebody who takes, changes, refuses and waits as dice fall, and gives orders of their own in between, never brings an order that the game refuses, nor a copy that is another game.
+3. All that in each of the three settings for how much is asked. With *the large things* there are four to six questions a year, in the one in the middle, or fewer.
+4. Somebody who takes, changes, refuses and waits as dice fall, and gives orders of their own in between, never brings an order that the game refuses, nor a copy that is another game.
 
 Games were played before, to build it, with seeds 441 to 464, and some forty with seed 465 on states that were changed afterwards, by what was asked for and not by what they showed: those games are played anew.

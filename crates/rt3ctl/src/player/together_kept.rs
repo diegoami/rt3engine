@@ -11,7 +11,7 @@ use super::kept::{at, exact, number, place, whole};
 use super::month::{Month, Step};
 use super::shunned::{Shunned, Shuns};
 use super::stops::Stop;
-use super::together::{Area, Together, Waited, Who};
+use super::together::{Area, Asks, Together, Waited, Who};
 use super::{Player, Style};
 use crate::goal::goal_to_play;
 
@@ -104,6 +104,7 @@ impl Together {
                 "idle": month.idle,
             },
             "who": who,
+            "asks": Asks::ALL.iter().find(|one| one.0 == self.asks).map(|one| one.1),
             "no": no.collect::<Vec<_>>(),
             "no_steps": no_steps.collect::<Vec<_>>(),
             "waited": waited.collect::<Vec<_>>(),
@@ -192,6 +193,7 @@ impl Together {
                 false => Some(step_again(step)?),
             },
             who: who.collect::<Option<_>>()?,
+            asks: Asks::ALL.iter().find(|one| kept["asks"] == one.1)?.0,
             no,
             no_steps: steps.collect::<Option<_>>()?,
             waited: waited.collect::<Option<_>>()?,

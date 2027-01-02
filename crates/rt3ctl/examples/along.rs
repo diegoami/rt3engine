@@ -9,6 +9,8 @@
 //!   along MAP SEED person   takes, changes, refuses and waits as the numbers fall, and gives
 //!                           orders of its own in between
 //!
+//! ALONG_ASKS=large|everything|medal says how much is asked, the large things where it is not set.
+//!
 //! Every order has to be taken by the game, and the bot's own copy has to be that game. Says the
 //! digest at the end, how often each area was asked about, how many choices there were, and how
 //! long a proposal took (`docs/evidence/together-v1.md`).
@@ -17,7 +19,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use engine::session::{Outcome, Session, SessionOrder};
-use rt3ctl::player::together::{Answer, Kind, Nudge, Proposal, Refused, Together, Turn};
+use rt3ctl::player::together::{Answer, Asks, Kind, Nudge, Proposal, Refused, Together, Turn};
 use serde_json::json;
 
 /// Numbers that fall the same every time.
@@ -190,6 +192,11 @@ fn main() {
     let mut dice = Dice(seed * 7_919 + 1);
     let mut told = Told::default();
     let mut bot = Together::begin(&game).expect("the bot can play it");
+    bot.asks(match std::env::var("ALONG_ASKS").as_deref() {
+        Ok("everything") => Asks::Everything,
+        Ok("medal") => Asks::TheMedal,
+        _ => Asks::LargeThings,
+    });
     let month = u64::from(game.rules().ticks_per_month);
     let tells = std::env::var_os("ALONG_TELL").is_some();
     let mut own = 0;
