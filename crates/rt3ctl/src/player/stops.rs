@@ -18,6 +18,7 @@ use engine::track::{distance, nearest_on_segment, WorldPoint, TERRAIN_CELL_UNITS
 use serde_json::{json, Value};
 
 use super::kept::{at, exact, list, number, place, whole};
+use super::Area;
 use super::{lots, together, Plan, Player, Town};
 
 /// *Declared*: so far from its track an industry may lie.
@@ -169,7 +170,7 @@ impl Player {
         least: Option<f64>,
     ) -> bool {
         let bars = self.session.build_bars();
-        if !self.stops_at_works || bars.stations || bars.trains {
+        if !self.stops_at_works || bars.stations || bars.trains || self.leaves(Area::Lines) {
             return false;
         }
         let month = self.month();
@@ -410,7 +411,7 @@ impl Player {
             return false;
         }
         let new = self.add_stop(stop.name.clone(), stop.at, stop.works);
-        if stop.plan.ends[1] != new || !self.run_train(&stop.plan, None) {
+        if stop.plan.ends[1] != new || !self.run_the_first(&stop.plan) {
             // The station goes with the train that is not to be had. A train that was bought and
             // finds no way is sent elsewhere like any other.
             if !self.services.iter().any(|one| one.ends.contains(&new)) {

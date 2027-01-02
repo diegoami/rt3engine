@@ -288,20 +288,28 @@ pub(crate) fn stage(
     Ok((chrome, host))
 }
 
-/// The builds that were taken back, and what took them back: tries that a film leaves out.
-pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
-    let mut standing = Vec::new();
-    let mut gone = BTreeSet::new();
-    for (index, one) in orders.iter().enumerate() {
-        match one.order {
-            SessionOrder::BuildTrackPath(_)
+/// Whether an order is a build that [`SessionOrder::RemoveLastBuild`] takes back.
+pub(crate) fn can_be_taken_back(order: &SessionOrder) -> bool {
+    matches!(
+        order,
+        SessionOrder::BuildTrackPath(_)
             | SessionOrder::LayTrack { .. }
             | SessionOrder::DoubleTrack { .. }
             | SessionOrder::Electrify { .. }
             | SessionOrder::BuildStation { .. }
             | SessionOrder::BuildTracksideStation { .. }
             | SessionOrder::BuildStationOnTrack { .. }
-            | SessionOrder::BuildService { .. } => standing.push(index),
+            | SessionOrder::BuildService { .. }
+    )
+}
+
+/// The builds that were taken back, and what took them back: tries that a film leaves out.
+pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
+    let mut standing = Vec::new();
+    let mut gone = BTreeSet::new();
+    for (index, one) in orders.iter().enumerate() {
+        match one.order {
+            ref order if can_be_taken_back(order) => standing.push(index),
             SessionOrder::RemoveLastBuild => {
                 gone.insert(index);
                 gone.extend(standing.pop());

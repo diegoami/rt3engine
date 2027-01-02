@@ -1194,7 +1194,7 @@ impl Player {
 
     /// Gives an order, and answers what the map asks because of it.
     fn order(&mut self, order: SessionOrder) -> Result<(), Refusal> {
-        if self.shuns.order(&order, &self.session) {
+        if self.shuns.order(&order, &self.session) || !self.may_order(&order) {
             return Err(Refusal::NoCompany);
         }
         let done = self.submit(order);
@@ -1519,6 +1519,13 @@ impl Player {
     /// Looks at the goods of every town that is open: a station is built, its
     /// list read, and the station taken back.
     fn look_round(&mut self) {
+        // It builds only to look.
+        self.beside.looks = true;
+        self.look_at_every_town();
+        self.beside.looks = false;
+    }
+
+    fn look_at_every_town(&mut self) {
         self.try_from_here();
         for town in 0..self.towns.len() {
             let known = &self.towns[town];
@@ -2212,6 +2219,9 @@ impl Player {
                     continue;
                 }
                 let joined = chains[a].is_some() && chains[a] == chains[b];
+                if !self.may_plan(joined) {
+                    continue;
+                }
                 // What a line the goal asks for takes comes first.
                 let left = self.session.track_left();
                 let short = |left| self.pieces_for([a, b]) + self.kept_back > left;
@@ -2464,6 +2474,14 @@ impl Player {
         sent
     }
 
+    /// The train that a new line comes with.
+    fn run_the_first(&mut self, plan: &Plan) -> bool {
+        self.beside.comes_with = true;
+        let sent = self.run_train(plan, None);
+        self.beside.comes_with = false;
+        sent
+    }
+
     /// Tells a train to take a cargo alone where it is found, and anything on its way
     /// back.
     fn tell(&mut self, train: usize, ends: [usize; 2], cargo: &str) {
@@ -2555,6 +2573,9 @@ impl Player {
         let price = plan.price;
         let before = self.cash();
         let mut train = plan;
+        if !self.may_plan(plan.joined) {
+            return false;
+        }
         if !plan.joined {
             let most = (plan.cost - price) * 1.5;
             let Some(cost) = self.lay(plan.ends, most.min(self.spare() - price)) else {
@@ -2584,7 +2605,10 @@ impl Player {
         }
         let asked = asked.map(|cargo| (cargo.to_string(), plan.loads));
         let cargo = asked.as_ref().map(|one| one.0.clone());
+        // A new line comes with its train.
+        self.beside.comes_with = !plan.joined;
         let sent = self.run_train(&train, asked);
+        self.beside.comes_with = false;
         self.beside.did = Some(together::Deed::line(
             Plan {
                 joined: plan.joined,
@@ -2707,6 +2731,13 @@ impl Player {
     /// kept for it.
     fn work_for_the_goal(&mut self, goal: &Goal, index: usize, left: f64) -> f64 {
         let want = &goal.wants[index];
+        let lays = matches!(
+            want.what,
+            What::Line(_) | What::Joined { .. } | What::Towns(_) | What::Track(_)
+        );
+        if lays && self.leaves(Area::Lines) {
+            return 0.0;
+        }
         if want.done {
             self.release(goal, index);
             return 0.0;
@@ -2929,7 +2960,7 @@ impl Player {
                 let chains = self.chains();
                 let plan = self.plan(*hop, &chains, None);
                 if plan.net > 10_000.0 {
-                    self.run_train(&plan, None);
+                    self.run_the_first(&plan);
                 }
             }
         }
@@ -2979,7 +3010,7 @@ impl Player {
                 let chains = self.chains();
                 let plan = self.plan(hop, &chains, None);
                 if plan.net > 10_000.0 {
-                    self.run_train(&plan, None);
+                    self.run_the_first(&plan);
                 }
             }
         }
@@ -3031,7 +3062,7 @@ impl Player {
                 self.note(format!("laid {names} for its miles, ${cost:.0}K"));
                 let plan = self.plan(hop, &self.chains(), None);
                 if plan.net > 10_000.0 {
-                    self.run_train(&plan, None);
+                    self.run_the_first(&plan);
                 }
             }
         }
@@ -3250,6 +3281,9 @@ impl Player {
     }
 
     fn retire(&mut self, train: usize) {
+        if self.leaves(Area::Trains) {
+            return;
+        }
         self.services.retain(|one| one.train != train);
         let _ = self.order(SessionOrder::RetireTrain { train });
     }
@@ -3278,7 +3312,7 @@ impl Player {
         // With all the trains one person looks after, a new line takes the place
         // of the train that earns least.
         let full = self.services.len() >= self.most_trains();
-        let least = self.least().filter(|_| full);
+        let least = self.least().filter(|_| full && !self.leaves(Area::Trains));
         (!full || least.is_some()).then_some(Room {
             most,
             lent,

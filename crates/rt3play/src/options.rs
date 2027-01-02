@@ -37,6 +37,116 @@ impl Lines {
     }
 }
 
+/// What the bot asks its player about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Asks {
+    #[default]
+    Large,
+    Everything,
+    Medal,
+}
+
+impl Asks {
+    pub const ALL: [Asks; 3] = [Asks::Large, Asks::Everything, Asks::Medal];
+
+    fn word(self) -> &'static str {
+        match self {
+            Asks::Large => "large",
+            Asks::Everything => "everything",
+            Asks::Medal => "medal",
+        }
+    }
+
+    /// The one of this word in the file, which is the bot's own word for it too.
+    pub fn named(word: &str) -> Option<Asks> {
+        Asks::ALL.into_iter().find(|one| one.word() == word)
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Asks::Large => "The large things",
+            Asks::Everything => "Everything",
+            Asks::Medal => "What the medal hangs on",
+        }
+    }
+
+    /// The same within a sentence.
+    pub fn words(self) -> &'static str {
+        match self {
+            Asks::Large => "the large things",
+            Asks::Everything => "everything",
+            Asks::Medal => "the medal",
+        }
+    }
+
+    pub fn about(self) -> &'static str {
+        match self {
+            Asks::Large => "What costs much of your money, or ties you for years.",
+            Asks::Everything => "Each line, train, loan and purchase.",
+            Asks::Medal => "Only what brings the medal nearer, or puts it at risk.",
+        }
+    }
+}
+
+/// Who decides in an area.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Decides {
+    Bot,
+    #[default]
+    Ask,
+    Me,
+}
+
+impl Decides {
+    pub const ALL: [Decides; 3] = [Decides::Bot, Decides::Ask, Decides::Me];
+
+    fn word(self) -> &'static str {
+        match self {
+            Decides::Bot => "bot",
+            Decides::Ask => "ask",
+            Decides::Me => "me",
+        }
+    }
+
+    pub fn words(self) -> &'static str {
+        match self {
+            Decides::Bot => "The bot",
+            Decides::Ask => "Ask me",
+            Decides::Me => "I do",
+        }
+    }
+}
+
+/// The areas that one decides in, in the order of [`Options::decides`], and what each is.
+pub const AREAS: [(&str, &str); 7] = [
+    (
+        "Lines",
+        "New lines with their first train, stations at industry, second tracks.",
+    ),
+    (
+        "Trains",
+        "More trains, and sending, renewing or giving up those there are.",
+    ),
+    ("Industry", "What is bought, built and sold."),
+    ("Money", "Loans, dividends and your company's own shares."),
+    ("Companies", "Offers to others, and their shares."),
+    (
+        "The medal",
+        "Rights, and what it asks beyond money; its lines go by Lines.",
+    ),
+    (
+        "Service",
+        "Water towers, maintenance sheds, and track that is idle.",
+    ),
+];
+
+/// Who decides at first: the bot looks after the service.
+const DECIDES: [Decides; 7] = {
+    let mut all = [Decides::Ask; 7];
+    all[6] = Decides::Bot;
+    all
+};
+
 const SPEEDS: [(Speed, &str, &str); 5] = [
     (Speed::VerySlow, "very-slow", "Very slow"),
     (Speed::Slow, "slow", "Slow"),
@@ -90,6 +200,10 @@ pub struct Options {
     pub records: bool,
     /// The game goes on while the bot waits for an answer to its plan.
     pub plan_waits: bool,
+    /// What the bot asks about when it plays beside the player.
+    pub asks: Asks,
+    /// Who decides in each of the [`AREAS`].
+    pub decides: [Decides; 7],
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -159,6 +273,8 @@ impl Default for Options {
             new_recipes: true,
             records: true,
             plan_waits: false,
+            asks: Asks::default(),
+            decides: DECIDES,
             sounds: 100,
             speech: 100,
         }
@@ -196,6 +312,15 @@ impl Options {
                 "new-industry" => options.new_industry = value != "line",
                 "new-recipes" => options.new_recipes = value != "line",
                 "plan" => options.plan_waits = value == "waits",
+                "bot-asks" => {
+                    options.asks = Asks::named(value).unwrap_or(options.asks);
+                }
+                "bot-decides" => {
+                    for (area, word) in options.decides.iter_mut().zip(value.split(' ')) {
+                        let one = Decides::ALL.into_iter().find(|one| one.word() == word);
+                        *area = one.unwrap_or(*area);
+                    }
+                }
                 "speed-record" => options.records = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
@@ -234,7 +359,7 @@ impl Options {
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\nplan {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\nplan {}\nbot-asks {}\nbot-decides {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -262,7 +387,9 @@ impl Options {
             } else {
                 "stays-shut"
             },
-            if self.plan_waits { "waits" } else { "stops" }
+            if self.plan_waits { "waits" } else { "stops" },
+            self.asks.word(),
+            self.decides.map(Decides::word).join(" ")
         )
     }
 }
@@ -327,6 +454,16 @@ mod tests {
             new_recipes: false,
             records: false,
             plan_waits: true,
+            asks: Asks::Medal,
+            decides: [
+                Decides::Me,
+                Decides::Bot,
+                Decides::Ask,
+                Decides::Me,
+                Decides::Bot,
+                Decides::Me,
+                Decides::Ask,
+            ],
             sounds: 0,
             speech: 30,
         };

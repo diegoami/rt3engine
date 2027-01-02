@@ -33,6 +33,7 @@ mod bank;
 mod bars;
 mod cargo;
 mod cargomap;
+mod deciding;
 mod founding;
 mod ledger;
 mod lists;
@@ -599,7 +600,9 @@ impl Control {
                 chrome.open_cargo(None);
                 chrome.open_bank(Some(page));
             }
-            Control::Plan(what) => chrome.do_in_plan(what),
+            Control::Plan(what) => chrome.do_in_plan(what, now_ms),
+            // Who plays together already sets how.
+            Control::Who(Who::Together) if chrome.together => chrome.turn_deciding(),
             Control::Who(who) => chrome.who_wanted = Some(who),
             Control::CloseBank => chrome.open_bank(None),
             Control::Firm(company) => {
@@ -1479,6 +1482,10 @@ pub struct Chrome {
     /// What the bot proposes to one who plays together with it.
     plan: Option<PlanView>,
     plan_desk: plan::PlanDesk,
+    /// The page on what the bot asks about, and who decides.
+    deciding: Option<deciding::DecidingPage>,
+    /// The bot beside the player can be told how much it asks.
+    asks_levels: bool,
     /// What the bot did by itself this month.
     plan_did: Vec<String>,
     plan_answer: Option<PlanDo>,
@@ -1776,6 +1783,8 @@ impl Chrome {
             findable: Vec::new(),
             plan: None,
             plan_desk: Default::default(),
+            deciding: None,
+            asks_levels: false,
             plan_did: Vec::new(),
             plan_answer: None,
             together: false,
@@ -3972,8 +3981,9 @@ impl Chrome {
             let control = match *key {
                 crate::HostKey::FindTown if !covered => Control::Name(Named::Town),
                 crate::HostKey::Beside(by) if !covered => Control::Beside(by),
-                crate::HostKey::LookAgain(nth @ 1..) if free && self.plan_has(nth - 1) => {
-                    Control::Plan(PlanDo::Show(nth - 1))
+                crate::HostKey::LookAgain(nth) if free && self.plan_numbered(nth).is_some() => {
+                    let nth = self.plan_numbered(nth).unwrap_or_default();
+                    Control::Plan(PlanDo::Show(nth))
                 }
                 crate::HostKey::Plan(key) if free => match self.plan_key(key) {
                     Some(what) => Control::Plan(what),

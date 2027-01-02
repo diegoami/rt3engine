@@ -20,7 +20,7 @@ use engine::money::Deal;
 use engine::session::Outlook;
 use rt3_kit::companies::BOND;
 
-use super::Player;
+use super::{Area, Player};
 use crate::goal::{Goal, Want, What};
 
 /// What a company should earn in a year of what buying it comes to.
@@ -117,7 +117,7 @@ impl Player {
     /// Takes as many bonds as pay for something at once, or none.
     fn borrow_for(&mut self, sum: f64) {
         let missing = sum - self.spare();
-        if missing <= 0.0 {
+        if missing <= 0.0 || self.leaves(Area::Money) {
             return;
         }
         let each = f64::from(BOND) * 0.98;

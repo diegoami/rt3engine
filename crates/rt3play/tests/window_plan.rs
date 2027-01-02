@@ -10,9 +10,10 @@ use engine::track::distance;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
 };
-use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView, Roll};
+use rt3play::chrome::{Control, MenuDo, MenuPage, PlanDo, PlanOption, PlanView, Roll, Who};
 use rt3play::host::planned::Planned;
 use rt3play::keys::PlanKey;
+use rt3play::options::{Asks, Decides};
 use rt3play::together::{Beside, Partner};
 use rt3play::HostKey;
 
@@ -55,7 +56,7 @@ fn line_on(copy: &mut Session, towns: [[f64; 2]; 2]) -> Option<(Planned, f64)> {
     let planned = Planned {
         lines,
         stations: stations[many - 2..].to_vec(),
-        building: None,
+        ..Planned::default()
     };
     Some((planned, before - copy.player().cash))
 }
@@ -148,10 +149,11 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
         cash: "$1,100K".to_string(),
         no_until: Some("March 1830".to_string()),
         note: String::new(),
+        more: false,
         options,
     };
     let of_works = Planned {
-        building: Some(works.at),
+        buildings: vec![works.at],
         ..Planned::default()
     };
     let all = vec![first.1, second.1, of_works, Planned::default()];
@@ -189,6 +191,7 @@ fn question() -> PlanView {
         cash: "$640K".to_string(),
         no_until: None,
         note: String::new(),
+        more: false,
         options,
     }
 }
@@ -337,12 +340,19 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What the partner was told, kept for the test to read.
+type Heard = std::sync::Arc<std::sync::Mutex<Vec<(Asks, [Decides; 7])>>>;
+
 /// A partner that is made up: it asks for the first line, and then does two small things by
 /// itself each month. Its lines are the game's, and its forecasts invented.
 struct MadeUp {
     asked: usize,
     choices: Vec<Choice>,
     thought: std::time::Duration,
+    /// Choices that come one by one after the first and waiting.
+    later: Vec<Choice>,
+    /// What it was told of how much it asks, and who decides.
+    told: Heard,
 }
 
 /// The orders that [`line`] gave, and what they come to.
@@ -414,6 +424,8 @@ impl MadeUp {
                 wait,
             ],
             thought: std::time::Duration::from_millis(30),
+            told: Default::default(),
+            later: Vec::new(),
         }
     }
 
@@ -429,6 +441,12 @@ impl MadeUp {
 }
 
 impl Partner for MadeUp {
+    const LEVELS: bool = true;
+
+    fn decide(&mut self, asks: Asks, areas: [Decides; 7]) {
+        self.told.lock().expect("whole").push((asks, areas));
+    }
+
     fn go_on(&mut self, session: &Session) -> Turn {
         std::thread::sleep(self.thought);
         self.asked += 1;
@@ -445,11 +463,25 @@ impl Partner for MadeUp {
                     about: "first line".to_string(),
                 },
                 area: Area::Lines,
+                more: !self.later.is_empty(),
                 no_until: Some((1830, 3)),
                 title: "Where shall the first line go?".to_string(),
                 choices: self.choices.clone(),
             }),
         }
+    }
+
+    fn more(&mut self, id: &Id) -> Result<Proposal, Refused> {
+        std::thread::sleep(self.thought * 10);
+        self.choices.push(self.later.remove(0));
+        Ok(Proposal {
+            id: id.clone(),
+            area: Area::Lines,
+            no_until: None,
+            title: "Where shall the first line go?".to_string(),
+            choices: self.choices.clone(),
+            more: !self.later.is_empty(),
+        })
     }
 
     fn nudge(&self, _: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
@@ -516,7 +548,8 @@ impl Both {
                 self.window.read_on(self.now);
             }
             // While it thinks no time passes in the game.
-            while self.beside.thinks() || self.beside.reckons() {
+            let busy = |one: &Beside| one.thinks() || one.reckons() || one.more_come();
+            while busy(&self.beside) {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 self.poll(Vec::new());
             }
@@ -528,6 +561,12 @@ impl Both {
         self.now += 40;
         self.window.click_control(control, self.now);
         self.poll(Vec::new());
+    }
+
+    /// Takes the one in hand, once the list has stood still for as long as a click needs.
+    fn take(&mut self) {
+        self.now += 600;
+        self.click(TAKE);
     }
 
     fn built(&self) -> usize {
@@ -625,6 +664,217 @@ fn a_line_is_changed_and_taken_and_the_game_goes_on() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The bot's own choice comes at once and the others after it: no number changes and no button
+/// moves while they come, and one can answer before they are there.
+#[test]
+fn the_others_come_one_by_one() {
+    let Some((mut both, dir)) = both("more") else {
+        return;
+    };
+    let made = MadeUp::of(both.window.host.session());
+    both.beside = Beside::with(move || {
+        let [first, second, wait] = made.choices.try_into().expect("three");
+        MadeUp {
+            later: vec![second.clone(), second],
+            choices: vec![first, wait],
+            ..made
+        }
+    });
+    both.window.chrome.set_plan(None);
+    let asks = |both: &Both, many: usize| {
+        let plan = both.window.chrome.plan();
+        plan.is_some_and(|plan| plan.options.len() == many)
+    };
+    let wait = |both: &mut Both, many: usize| {
+        for _ in 0..2_000 {
+            if asks(both, many) && !both.beside.thinks() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            both.poll(Vec::new());
+        }
+        panic!("never {many}: {:?}", both.window.chrome.plan());
+    };
+    wait(&mut both, 2);
+    assert!(both.beside.more_come());
+    let take = both.window.chrome.rect_of(TAKE);
+    shot(&mut both.window, "more-2");
+    wait(&mut both, 3);
+    shot(&mut both.window, "more-3");
+    assert_eq!(both.window.chrome.rect_of(TAKE), take, "no button moves");
+    // Waiting is the nought, and the second way is number 2.
+    both.poll(vec![HostKey::LookAgain(0)]);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(1));
+    both.poll(vec![HostKey::LookAgain(2)]);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(2));
+    wait(&mut both, 4);
+    assert!(!both.beside.more_come());
+    assert_eq!(
+        both.window.chrome.plan_in_hand(),
+        Some(2),
+        "it stays in hand"
+    );
+    shot(&mut both.window, "more-4");
+    // The list closes up now: a click that was meant for what stood there does nothing.
+    both.click(TAKE);
+    assert!(both.asks() && both.built() == 0);
+    both.now += 600;
+    both.click(TAKE);
+    both.until("the line is built", |both| both.built() == 2);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The bot itself keeps to who decides, either way round: in a year and a half it does nothing
+/// and asks of nothing where the player does that, and does the other without a word. And what it
+/// builds to look and takes back stands in no log.
+#[test]
+fn the_bot_keeps_to_who_decides() {
+    let (me, ask, bot) = (Decides::Me, Decides::Ask, Decides::Bot);
+    who_decides([me, bot, bot, ask, bot, bot, bot], |session| {
+        assert!(session.built_stations().is_empty() && session.trains().is_empty());
+        assert!(session.industries().iter().any(|one| one.owned.is_some()));
+    });
+    who_decides([bot, bot, me, ask, bot, bot, bot], |session| {
+        assert!(session.industries().iter().all(|one| one.owned.is_none()));
+        assert!(session.built_stations().len() > 1 && !session.trains().is_empty());
+        let orders = || session.orders().iter().map(|one| &one.order);
+        let back = orders().filter(|one| **one == SessionOrder::RemoveLastBuild);
+        assert!(back.count() > 0, "it looked somewhere");
+    });
+}
+
+fn who_decides(decides: [Decides; 7], holds: impl Fn(&Session)) {
+    let dir = std::env::temp_dir().join(format!("rt3play-who-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping who decides");
+        return;
+    };
+    let beside = Beside::of_the_bot(window.host.session(), None).expect("it can play along");
+    let mut both = Both {
+        window,
+        beside,
+        now: 0,
+    };
+    let options = rt3play::options::Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        records: false,
+        yearly_ledger: false,
+        decides,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Start);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    let month = |both: &Both| both.window.host.session().month();
+    while month(&both) < 18 {
+        both.until("it asks, or the time is over", |both| {
+            both.asks() || month(both) >= 18
+        });
+        if both.asks() {
+            let view = both.window.chrome.plan().expect("asked");
+            println!("{} {}", view.when, view.ask);
+            let words = ["Where to put", "An industry", "Trains"];
+            assert!(!words.iter().any(|one| view.ask.starts_with(one)));
+            both.take();
+        }
+    }
+    both.window.host.read_log();
+    let session = both.window.host.session();
+    holds(session);
+    let log = both.window.host.log();
+    let log = log.borrow();
+    let told = log.events().iter().map(|one| &one.words);
+    let told = told
+        .filter(|words| words.starts_with("A station at"))
+        .count();
+    assert_eq!(told, session.built_stations().len());
+    drop(log);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// How much the bot asks, and who decides what, is set from the plan, from the bar and from
+/// the options; the bot is told, and the question that is open stays.
+#[test]
+fn one_says_what_the_bot_asks_about() {
+    let Some((mut both, dir)) = both("asks") else {
+        return;
+    };
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (made, heard) = (
+        MadeUp::of(both.window.host.session()),
+        std::sync::Arc::clone(&told),
+    );
+    both.beside = Beside::with(move || MadeUp {
+        told: heard,
+        ..made
+    });
+    both.window.chrome.set_plan(None);
+    both.until("the bot asks", Both::asks);
+    let last = || *told.lock().expect("whole").last().expect("told");
+    let first = both.window.chrome.options().decides;
+    assert_eq!(first[..6], [Decides::Ask; 6]);
+    assert_eq!(last(), (Asks::Large, first));
+    let deciding = Control::Plan(PlanDo::Deciding);
+    let words = both.window.chrome.label_of(deciding).expect("at the foot");
+    assert_eq!(words, "Asks about: the large things");
+    both.click(deciding);
+    for size in [(640, 480), (1366, 768), (2560, 1440), (WIDTH, HEIGHT)] {
+        let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+        rt3play::launch::resize(chrome, host, size);
+        for page in ["asks", "areas"] {
+            settle(&mut both.window, both.now);
+            shot(&mut both.window, &format!("{page}-{}", size.0));
+            let cut = both.window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{page} at {size:?}: {cut:?}");
+            let cramped = both.window.chrome.skin().cramped();
+            assert!(cramped.is_empty(), "{page} at {size:?}: {cramped:?}");
+            let panel = both.window.chrome.plan_rect().expect("open");
+            assert!(panel.bottom() <= both.window.chrome.viewport().bottom());
+            both.now += 100;
+            both.click(deciding);
+        }
+    }
+    both.click(Control::Plan(PlanDo::About(Asks::Medal)));
+    both.click(deciding);
+    both.click(Control::Plan(PlanDo::Decide(1, Decides::Bot)));
+    both.click(Control::Plan(PlanDo::Decide(3, Decides::Me)));
+    both.click(Control::Plan(PlanDo::Decided));
+    let mut areas = first;
+    (areas[1], areas[3]) = (Decides::Bot, Decides::Me);
+    both.poll(Vec::new());
+    let options = both.window.chrome.options();
+    assert_eq!((options.asks, options.decides), (Asks::Medal, areas));
+    // The bot hears it, and asks again what it still has to.
+    both.until("it asks again", Both::asks);
+    assert!(both.window.chrome.rect_of(TAKE).is_some());
+    both.take();
+    both.until("the line is built", |both| both.built() == 2);
+    assert_eq!(last(), (Asks::Medal, areas));
+    // The bar's button leads there too where nothing is asked, and Esc closes it.
+    rt3play::launch::resize(&mut both.window.chrome, &mut both.window.host, (1366, 768));
+    both.window.chrome.tell_partner(true);
+    both.click(Control::Who(Who::Together));
+    assert!(both.window.chrome.label_of(deciding).is_some());
+    both.poll(vec![HostKey::Escape]);
+    assert!(both.window.chrome.label_of(deciding).is_none());
+    // And the options.
+    for page in [MenuPage::Main, MenuPage::Options, MenuPage::Windows] {
+        both.click(Control::Menu(MenuDo::Show(page)));
+    }
+    settle(&mut both.window, both.now);
+    shot(&mut both.window, "asks-options");
+    both.click(Control::Menu(MenuDo::Deciding));
+    assert!(!both.window.chrome.menu_open());
+    assert!(both.window.chrome.label_of(deciding).is_some());
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_keys_answer_and_nothing_is_bought_by_accident() {
     let Some((mut both, dir)) = both("keys") else {
@@ -690,7 +940,7 @@ fn the_game_goes_on_beside_a_plan_where_that_is_wanted() {
     assert!(both.window.chrome.rect_of(TAKE).is_none());
     shot(&mut both.window, "wired-waits");
     both.click(Control::Plan(PlanDo::Fold));
-    both.click(TAKE);
+    both.take();
     both.until("the line is built", |both| both.built() == 2);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
@@ -799,7 +1049,7 @@ fn five_years_are_played_together_with_the_bot() {
         let knobs = view.options.iter().position(|one| !one.knobs.is_empty());
         let nth = match knobs.filter(|_| !changed) {
             Some(nth) => nth,
-            None if asked % 3 == 0 => 1.min(count - 1),
+            None if asked % 3 == 0 => 2.min(count - 1),
             None => 0,
         };
         both.click(Control::Plan(PlanDo::Show(nth)));
@@ -838,7 +1088,7 @@ fn five_years_are_played_together_with_the_bot() {
         }
         let before = both.window.host.session().orders().len();
         let since = std::time::Instant::now();
-        both.click(TAKE);
+        both.take();
         both.until("it goes on", |both| !both.beside.thinks());
         let waited = since.elapsed().as_secs_f64();
         let given = both.window.host.session().orders().len() - before;
@@ -962,16 +1212,17 @@ fn a_scenario_is_won_together_with_the_bot() {
         beside,
         now: 0,
     };
-    both.click(Control::Start);
     let options = rt3play::options::Options {
         new_engines: false,
         new_industry: false,
         new_recipes: false,
         records: false,
         yearly_ledger: false,
+        asks: Asks::Everything,
         ..both.window.chrome.options()
     };
     both.window.chrome.set_options(options);
+    both.click(Control::Start);
     both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
     // What is still to be done once, in this order, each as soon as a question allows it.
     let mut to_do = vec!["build", "close", "another", "change", "no"];
@@ -1003,13 +1254,13 @@ fn a_scenario_is_won_together_with_the_bot() {
             }
             Some("close") => {
                 both.close_and_open(&dir);
-                both.click(TAKE);
+                both.take();
                 "close"
             }
             Some("another") if money => {
-                both.click(Control::Plan(PlanDo::Show(1)));
+                both.click(Control::Plan(PlanDo::Show(2)));
                 shot(&mut both.window, "won-another");
-                both.click(TAKE);
+                both.take();
                 "another"
             }
             Some("change") if knobs.is_some() => {
@@ -1029,15 +1280,16 @@ fn a_scenario_is_won_together_with_the_bot() {
                     both.window.chrome.banner()
                 );
                 shot(&mut both.window, "won-changed");
-                both.click(TAKE);
+                both.take();
                 "change"
             }
             Some("no") if money => {
+                both.now += 600;
                 both.click(Control::Plan(PlanDo::None));
                 "no"
             }
             _ => {
-                both.click(TAKE);
+                both.take();
                 ""
             }
         };

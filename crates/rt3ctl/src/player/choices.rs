@@ -7,13 +7,41 @@ use engine::track::{distance, WorldPoint};
 
 use super::month::{Month, Step};
 use super::together::{Deed, Kind, Nudge, TrainOf, Wish, OTHER_ENDS, TRAINS_AT_ONCE};
-use super::{Plan, Player};
+use super::{Area, Plan, Player};
 use crate::goal::What;
 
 /// A deed with what it costs and what it should bring in a year.
 pub(super) type Weighed = (Deed, f64, f64);
 
 impl Player {
+    /// Whether the person beside it looks after something alone.
+    pub(super) fn leaves(&self, area: Area) -> bool {
+        self.beside.mine.contains(&area)
+    }
+
+    /// Whether it may plan a new line, or a further train on one.
+    pub(super) fn may_plan(&self, joined: bool) -> bool {
+        let area = match joined {
+            true => Area::Trains,
+            false => Area::Lines,
+        };
+        !self.leaves(area)
+    }
+
+    /// Whether it may give an order: none of what the person does alone. This is where nothing
+    /// passes by, whatever it was planned for. It builds to look all the same, and takes that back
+    /// at once; and a new line comes with its train.
+    pub(super) fn may_order(&self, order: &SessionOrder) -> bool {
+        let Some(area) = Area::of(order).filter(|area| self.leaves(*area)) else {
+            return true;
+        };
+        match area {
+            Area::Lines => self.beside.looks,
+            Area::Trains => self.beside.comes_with,
+            _ => false,
+        }
+    }
+
     /// Whether the person beside it wants no line between two towns.
     pub(super) fn refuses(&self, ends: [usize; 2]) -> bool {
         let refused = &self.beside.refused;
@@ -79,7 +107,7 @@ impl Player {
     /// Every new line that the money does for, or every industry, whether the bot would think it worth
     /// its price or not.
     pub(super) fn any_of(&self, kind: Kind, month: &Month) -> Vec<Weighed> {
-        let most = self.spare() - month.saving;
+        let most = self.spare();
         if kind == Kind::ALine {
             let plans = self.plans(most, None, None).into_iter();
             let plans = plans.filter(|plan| !plan.joined && plan.net.is_finite());
