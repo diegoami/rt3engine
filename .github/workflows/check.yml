@@ -27,7 +27,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool libxcursor1
-          xvfb-run -a cargo test -p rt3play --test display
+          # Without -noreset the server starts anew when its last client goes, and refuses the next.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" cargo test -p rt3play --test display
         env:
           RT3_DISPLAY_EXPECTED: "1"
       # The loudspeaker is a feature on Linux (decision 0011), so nothing above compiles it.
