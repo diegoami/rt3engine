@@ -14,7 +14,11 @@ use crate::prices::Shortfall;
 /// The version of these rules a new game is started with. Before the second the player's own
 /// company went on however badly it did. Since the fourth the books of a map's company are
 /// turned over the three years before the game. Since the fifth a train that is retired is a loss.
-pub const MONEY_VERSION: u32 = 5;
+/// Since the sixth who loses their company goes on without, and may found another or take one
+/// over (`docs/evidence/without-a-company-v1.md`).
+pub const MONEY_VERSION: u32 = 6;
+/// Since this one a scenario is not lost with the player's company.
+pub const GOES_ON_VERSION: u32 = 6;
 /// Since this one the price of a train that is retired is a cost of the year.
 pub const RETIRED_VERSION: u32 = 5;
 /// Shares can be sold that somebody does not have.

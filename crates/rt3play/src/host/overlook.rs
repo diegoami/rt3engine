@@ -152,7 +152,7 @@ impl SessionHost {
 
     /// Who may have something: the player's company, and the others.
     pub(super) fn holders(&self) -> Vec<(Option<u32>, String)> {
-        let own = std::iter::once((None, "Your company".to_string()));
+        let own = std::iter::once((None, self.own_name()));
         let others = self.session.others().iter();
         own.chain(others.map(|one| (Some(one.company), one.name.clone())))
             .collect()

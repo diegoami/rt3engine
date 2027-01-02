@@ -68,6 +68,10 @@ fn railway() -> Railway {
             extras: Vec::new(),
             along: Default::default(),
             goods: Vec::new(),
+            priority: Default::default(),
+            trouble: None,
+            famous: None,
+            mean: 0.0,
             books: Default::default(),
         }],
         ..Railway::default()
@@ -286,15 +290,20 @@ fn a_company_is_bought_with_the_mouse() {
     let stock = BankPage::Stock(OTHER);
     click(&mut window, Control::TurnTo(stock));
     tidy(&window);
-    assert_eq!(row(&window, "Yours"), "0");
-    assert_eq!(row(&window, "Jay Doe"), "2,000");
-    assert_eq!(row(&window, "The public"), "18,000");
-    // The first thousand.
+    let held = |window: &Window| window.host.session().shares_of(OTHER);
+    let market = |window: &Window| window.host.railway().exchange.expect("the market");
+    let shown = market(&window);
+    assert_eq!((shown.shown, shown.rows.len()), (Some(OTHER), 2));
+    assert_eq!(shown.holders, [("Jay Doe".to_string(), 2_000)]);
+    assert_eq!((shown.public, held(&window)), (18_000, 0));
+    // The first thousand. It would be paid with borrowed money, which is asked about.
     let buy = Deal::BuySharesOf {
         company: OTHER,
         shares: 1_000,
     };
-    click(&mut window, Control::AskDeal(buy));
+    let company = Some(OTHER);
+    let trade = |buys: bool| Control::Trade { company, buys };
+    click(&mut window, trade(true));
     tidy(&window);
     let card = window.host.railway().deal.expect("a question");
     assert!(card.title.starts_with("Buy 1,000 shares at $"), "{card:?}");
@@ -304,31 +313,27 @@ fn a_company_is_bought_with_the_mouse() {
         window.host.orders().is_empty(),
         "nothing is bought by asking"
     );
-    click(&mut window, Control::AskDeal(buy));
+    click(&mut window, trade(true));
     click(&mut window, Control::MakeDeal);
     assert_eq!(last(&window), Some(SessionOrder::Deal(buy)));
-    assert_eq!(row(&window, "Yours"), "1,000");
-    // The market lists it, and leads to the same page.
+    assert_eq!(held(&window), 1_000);
+    // The market opens with the player's own company, and lists this one.
     click(&mut window, Control::Bank(BankPage::Exchange));
     tidy(&window);
-    assert!(rows(&window)
-        .iter()
-        .any(|row| row[0] == "Your shares of others"));
-    click(&mut window, Control::TurnTo(BankPage::Others));
-    tidy(&window);
-    assert_eq!(row(&window, "Companies"), "1");
+    assert_eq!(market(&window).shown, None);
+    assert_eq!(market(&window).rows[1].held, 1_000);
     click(&mut window, Control::TurnTo(stock));
     let sell = Deal::SellSharesOf {
         company: OTHER,
         shares: 1_000,
     };
-    click(&mut window, Control::AskDeal(sell));
-    tidy(&window);
-    click(&mut window, Control::MakeDeal);
-    assert_eq!(row(&window, "Yours"), "0");
+    click(&mut window, trade(false));
+    assert_eq!(last(&window), Some(SessionOrder::Deal(sell)), "at once");
+    assert_eq!(held(&window), 0);
 
     // The same button sells what the player does not have, after a question that says so.
-    click(&mut window, Control::AskDeal(sell));
+    click(&mut window, trade(false));
+    assert_eq!(held(&window), 0);
     tidy(&window);
     picture(&mut window, "short-question");
     let card = window.host.railway().deal.expect("a question");
@@ -338,14 +343,10 @@ fn a_company_is_bought_with_the_mouse() {
     click(&mut window, Control::MakeDeal);
     tidy(&window);
     picture(&mut window, "short-page");
-    assert_eq!(row(&window, "You sold short"), "1,000");
-    click(&mut window, Control::AskDeal(buy));
-    tidy(&window);
-    let card = window.host.railway().deal.expect("a question");
-    assert!(card.title.starts_with("Buy back 1,000 shares"), "{card:?}");
-    assert_eq!(card.lines[1], "You then owe none any more.");
-    click(&mut window, Control::MakeDeal);
-    assert_eq!(row(&window, "Yours"), "0");
+    assert_eq!(held(&window), -1_000);
+    click(&mut window, trade(true));
+    assert_eq!(last(&window), Some(SessionOrder::Deal(buy)));
+    assert_eq!(held(&window), 0);
 
     // An offer: first at the least there can be, which nobody takes.
     let page = |window: &Window| match window.chrome.wants_bank().0 {
@@ -481,13 +482,17 @@ fn a_chair_is_taken_with_the_mouse() {
     click(&mut window, Control::LeaveAsking);
     click(&mut window, Control::TurnTo(BankPage::Stock(OTHER)));
     while window.host.session().shares_of(OTHER) <= 10_000 {
-        let shares = window.host.session().lot_to_buy_of(OTHER);
-        let company = OTHER;
+        let company = Some(OTHER);
         click(
             &mut window,
-            Control::AskDeal(Deal::BuySharesOf { company, shares }),
+            Control::Trade {
+                company,
+                buys: true,
+            },
         );
-        click(&mut window, Control::MakeDeal);
+        if window.chrome.wants_bank().1.is_some() {
+            click(&mut window, Control::MakeDeal);
+        }
     }
     let held = window.host.session().shares_of(OTHER);
     click(&mut window, Control::TurnTo(BankPage::Other(OTHER)));
@@ -538,27 +543,21 @@ fn a_chair_is_taken_with_the_mouse() {
     picture(&mut window, "chair-after");
 }
 
-/// A player who does nothing for years is warned and then dismissed: each is told in a card,
-/// and what the scenario came to after that. Shares can still be sold, and nothing is built.
-#[test]
-fn an_idle_player_is_warned_and_dismissed() {
+/// A window whose player did nothing for years, was warned and then dismissed: where its last
+/// news is still open, and when that is.
+fn dismissed(session: Session) -> (Window, u64) {
     let long = engine::session::Objective {
         cities: ["Westville".to_string(), "Eastburg".to_string()],
         gold: 1841,
         silver: 1842,
         bronze: 1850,
     };
-    let mut session = game(false, 100_000.0).with_objective(long).expect("later");
+    let mut session = session.with_objective(long).expect("later");
     let years = SessionOrder::SetHorizon { months: None };
     session.apply(years).expect("as long as the scenario");
     // It borrows what it can, and does nothing with it.
     while session.apply(SessionOrder::Deal(Deal::IssueBond)).is_ok() {}
     let mut window = opened(session);
-    let title = |window: &Window| {
-        let cards = window.host.news(false).cards;
-        let card = cards.last().expect("a card").clone();
-        card.title.unwrap_or(card.words)
-    };
     let mut warned = false;
     let mut t = 1_000;
     while window.host.session().company_lost().is_none() {
@@ -567,7 +566,7 @@ fn an_idle_player_is_warned_and_dismissed() {
         t += 100;
         settle(&mut window, t);
         if window.chrome.news_sheet().is_some() {
-            warned |= title(&window).starts_with("Your shareholders are angry");
+            warned |= last_title(&window).starts_with("Your shareholders are angry");
             if window.host.session().company_lost().is_none() {
                 window.read_on(t + 10);
             }
@@ -575,28 +574,82 @@ fn an_idle_player_is_warned_and_dismissed() {
         assert!(!window.host.session().finished(), "never");
     }
     assert!(warned);
-    assert_eq!(title(&window), "Your shareholders dismiss you");
+    (window, t)
+}
+
+fn last_title(window: &Window) -> String {
+    let cards = window.host.news(false).cards;
+    let card = cards.last().expect("a card").clone();
+    card.title.unwrap_or(card.words)
+}
+
+/// A player who does nothing for years is warned and then dismissed: each is told in a card,
+/// and what the scenario came to after that. Shares can still be sold, and nothing is built.
+#[test]
+fn an_idle_player_is_warned_and_dismissed() {
+    let (mut window, t) = dismissed(game(false, 100_000.0));
+    assert_eq!(last_title(&window), "Your shareholders dismiss you");
     assert!(window.chrome.news_sheet().is_some() && !window.chrome.result_open());
     window.read_on(t + 100);
     settle(&mut window, t + 200);
-    assert!(window.chrome.result_open(), "the scenario is lost");
-    window.click_control(Control::Continue, t + 300);
+    assert!(!window.chrome.result_open(), "the scenario goes on");
     let next = window.host.guide().next;
     assert!(next.starts_with("You run no company any more"), "{next}");
     let sell = Deal::SellShares(1_000);
     window.click_control(Control::Bank(BankPage::Exchange), t + 400);
     settle(&mut window, t + 450);
-    window.click_control(Control::AskDeal(Deal::BuyShares(1_000)), t + 500);
+    let trade = |buys: bool| Control::Trade {
+        company: None,
+        buys,
+    };
+    window.click_control(trade(true), t + 500);
     settle(&mut window, t + 550);
     let card = window.host.railway().deal.expect("why not");
     assert_eq!(card.title, "You have no company any more.");
     assert_eq!(card.word, None);
     window.click_control(Control::LeaveAsking, t + 600);
-    window.click_control(Control::AskDeal(sell), t + 700);
+    window.click_control(trade(false), t + 700);
     settle(&mut window, t + 750);
-    window.click_control(Control::MakeDeal, t + 800);
     let last = window.host.orders().last().expect("an order");
     assert_eq!(last.order, SessionOrder::Deal(sell));
+    picture(&mut window, "alone-market");
+    // What is open to them stands where their company's page was, with the way to each.
+    window.click_control(Control::Bank(BankPage::Company), t + 800);
+    settle(&mut window, t + 850);
+    tidy(&window);
+    let view = window.host.railway().bank.expect("the page");
+    assert_eq!(view.title, "You run no company");
+    assert!(window.chrome.rect_of(Control::Found).is_none(), "too poor");
+    picture(&mut window, "alone-poor");
+}
+
+/// Who has more left founds another company from there, and plays on.
+#[test]
+fn a_dismissed_player_founds_another_with_the_mouse() {
+    let (mut window, t) = dismissed(game_of(400_000, false, 100_000.0));
+    window.read_on(t + 100);
+    settle(&mut window, t + 200);
+    window.click_control(Control::Bank(BankPage::Company), t + 800);
+    settle(&mut window, t + 850);
+    tidy(&window);
+    picture(&mut window, "alone");
+    window.click_control(Control::Found, t + 900);
+    settle(&mut window, t + 950);
+    assert!(window.chrome.holds_the_clock());
+    picture(&mut window, "alone-founding");
+    // They have less than the first time, and so do those who know them.
+    window.click_control(Control::OwnMoney(0), t + 960);
+    settle(&mut window, t + 970);
+    window.click_control(Control::FoundNow, t + 980);
+    settle(&mut window, t + 1_000);
+    assert!(window.host.session().company_lost().is_none());
+    let last = window.host.orders().last().expect("an order");
+    assert!(matches!(last.order, SessionOrder::FoundCompany { .. }));
+    window.click_control(Control::Bank(BankPage::Company), t + 1_100);
+    settle(&mut window, t + 1_150);
+    let view = window.host.railway().bank.expect("the page");
+    assert_ne!(view.title, "You run no company");
+    picture(&mut window, "founded-again");
 }
 
 #[test]
@@ -1011,4 +1064,46 @@ fn a_seat_without_a_name_gets_one_from_the_maps_own_list() {
         assert!(!who[..nth].contains(one), "{who:?}");
     }
     assert_eq!(founders("names-2"), Some(who));
+}
+
+/// Some maps do not forgive that the player runs no company (#754). Where it is looked at as a
+/// year begins, the scenario is lost at the turn of the year that took the company; where each
+/// month, the window says so for the month that is left.
+#[test]
+fn where_a_map_asks_for_a_company_the_window_says_when_it_is_lost() {
+    let Some(home) = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from) else {
+        eprintln!("RT3_HOME unset; skipping the maps that ask for a company");
+        return;
+    };
+    let dismissed = |map: &str| {
+        let begun = rt3ctl::session_cmd::new_map_session(&home, map, 1_200, 7, true);
+        let mut session = begun.expect("a game");
+        while session.company_lost().is_none() {
+            session.step_ticks(1);
+            // The clock stands still before a question.
+            if let Some(event) = session.asked().map(|asked| asked.event.id) {
+                let answer = SessionOrder::AnswerChoice { event, answer: 1 };
+                session.apply(answer).expect("answered");
+            }
+            assert!(
+                session.month() < 240,
+                "{map}: nobody dismisses who does nothing"
+            );
+        }
+        session
+    };
+    let pending = engine::session::Outcome::Pending;
+    let session = dismissed("California Island");
+    assert!(session.outcome().describe().starts_with("lost in January"));
+
+    let mut session = dismissed("Orient Express");
+    assert_eq!(session.outcome(), pending);
+    let next = opened(session.clone()).host.guide().next;
+    let words = "Without one this map is lost as this month ends.";
+    assert!(next.ends_with(words), "{next}");
+    let month = session.month();
+    while session.outcome() == pending {
+        session.step_ticks(1);
+        assert!(session.month() <= month + 1, "not lost");
+    }
 }

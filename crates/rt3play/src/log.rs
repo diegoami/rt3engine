@@ -416,6 +416,39 @@ impl Log {
                 }
                 (Topic::Trains, words, None, of)
             }
+            SessionOrder::SetSandbox(chosen) => {
+                let word = |on: bool| if on { "on" } else { "off" };
+                let words = format!(
+                    "Sandbox: all locomotives {}, breakdowns {}, growing towns {}",
+                    word(chosen.any_locomotive),
+                    word(chosen.breakdowns),
+                    word(!chosen.no_growth)
+                );
+                (Topic::Trains, words, None, Of::Other)
+            }
+            SessionOrder::FoundCompany { own, outside, .. } => {
+                let name = session.company_name().unwrap_or("Your company");
+                let (own, outside) = (
+                    rt3ctl::goal::money(*own as f64),
+                    rt3ctl::goal::money(*outside as f64),
+                );
+                let words =
+                    format!("{name} is founded with {own} of yours and {outside} of others");
+                (Topic::Money, words, None, Of::Other)
+            }
+            SessionOrder::HeadFor { train, stop } => {
+                let name = train_called(session, *train);
+                let found = session.trains().into_iter().find(|one| one.id == *train);
+                let route = found.as_ref().and_then(|one| one.route);
+                let to = route.and_then(|(_, schedule)| schedule.stops.get(*stop));
+                let to = to.map_or("another stop", |to| session.called(&to.station.label));
+                (
+                    Topic::Trains,
+                    format!("{name} goes to {to} at once"),
+                    None,
+                    Of::Other,
+                )
+            }
             SessionOrder::NameTrain { train, .. } => {
                 let words = match session.train_name(*train) {
                     Some(name) => format!("Train {train} is called {name}"),

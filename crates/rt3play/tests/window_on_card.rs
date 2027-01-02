@@ -123,7 +123,7 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
     type Colour = fn([i32; 3]) -> bool;
     let wheat: Colour = |dot| dot[0] > 150 && dot[0] > dot[2] + 70 && dot[0] > dot[1] + 30;
     let corn: Colour = |dot| dot[1] > 120 && dot[1] > dot[2] + 70 && dot[1] > dot[0] + 5;
-    window.host.set_light(true, 0, Some(0));
+    window.host.set_light(Some(12), 0, Some(0));
     for (crop, colour) in [("wheat1", wheat), ("corn", corn)] {
         let Some((_, _, field)) = fields.iter().find(|(_, own, _)| own == crop) else {
             continue;
@@ -147,7 +147,7 @@ fn a_cargos_map_colours_the_ground_on_the_card_and_leaves_it() {
         assert!(dots > 2_000, "{dots} dots of {crop}");
     }
     // Trees make way for track where that is wanted, and stand again after.
-    window.host.set_light(true, 0, Some(0));
+    window.host.set_light(Some(12), 0, Some(0));
     window.host.look_from(town, 30.0);
     let mut look = |tool: Tool, aside: bool| {
         window.host.select_tool(tool);

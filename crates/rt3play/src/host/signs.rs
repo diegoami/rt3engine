@@ -59,7 +59,7 @@ const MARK_STEP: f64 = 100.0;
 impl SessionHost {
     /// Writes the plates and draws the coins, where the towns' names have left room.
     pub(super) fn draw_signs(&self, frame: &mut Frame, mut taken: Vec<[i64; 4]>) {
-        if self.goal().is_none() {
+        if !self.plays_a_map() {
             return;
         }
         let lens = if self.in_perspective() {

@@ -187,7 +187,7 @@ fn main() -> Result<(), String> {
         let weather = name
             .split_once('w')
             .and_then(|(_, grade)| grade.parse().ok());
-        host.set_light(false, 0, weather);
+        host.set_light(None, 0, weather);
         let months = name
             .strip_prefix('m')
             .and_then(|rest| rest.get(..2)?.parse::<u64>().ok());
@@ -298,7 +298,7 @@ fn fly(mut host: SessionHost, name: &str, from: [f64; 2], zoom: u32) -> Result<(
 /// A line of track while it is drawn, and when it is laid.
 fn drag(mut host: SessionHost, how: &str) -> Result<[raster2d::Frame; 2], String> {
     let begin = [0.43, 0.62];
-    host.set_light(true, 0, None);
+    host.set_light(Some(12), 0, None);
     host.frame().map_err(|e| format!("{e:?}"))?;
     host.select_tool(client_core::Tool::Track);
     if how.contains('e') {

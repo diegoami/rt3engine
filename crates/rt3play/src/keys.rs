@@ -41,6 +41,8 @@ pub struct Shortcut {
     pub keys: &'static [(Key, Act)],
     /// With the control key held.
     pub ctrl: bool,
+    /// With the shift key held.
+    pub shift: bool,
     /// One that is held down does it again and again.
     pub again: bool,
     /// What is written on them.
@@ -58,6 +60,7 @@ const fn row(
     Shortcut {
         keys,
         ctrl: false,
+        shift: false,
         again: false,
         name,
         does,
@@ -71,6 +74,20 @@ const fn again(row: Shortcut) -> Shortcut {
 
 use Act::Host;
 use Where::{Everywhere, Play, TrainWindow};
+
+/// The figures with the shift key.
+const VIEW_KEYS_KEEP: [(Key, Act); 10] = [
+    (Key::Key0, Host(HostKey::KeepView(0))),
+    (Key::Key1, Host(HostKey::KeepView(1))),
+    (Key::Key2, Host(HostKey::KeepView(2))),
+    (Key::Key3, Host(HostKey::KeepView(3))),
+    (Key::Key4, Host(HostKey::KeepView(4))),
+    (Key::Key5, Host(HostKey::KeepView(5))),
+    (Key::Key6, Host(HostKey::KeepView(6))),
+    (Key::Key7, Host(HostKey::KeepView(7))),
+    (Key::Key8, Host(HostKey::KeepView(8))),
+    (Key::Key9, Host(HostKey::KeepView(9))),
+];
 
 /// All of them, as the menu lists them.
 pub const ALL: &[Shortcut] = &[
@@ -144,13 +161,44 @@ pub const ALL: &[Shortcut] = &[
     )),
     again(row(
         &[
-            (Key::R, Host(HostKey::TiltUp)),
-            (Key::F, Host(HostKey::TiltDown)),
+            (Key::Home, Host(HostKey::TiltUp)),
+            (Key::End, Host(HostKey::TiltDown)),
         ],
-        "R  F",
+        "Home  End",
         "Tilt the view",
         Everywhere,
     )),
+    row(
+        &[(Key::F, Host(HostKey::FindTown))],
+        "F",
+        "Finds a town by its first letters",
+        Play,
+    ),
+    Shortcut {
+        shift: true,
+        ..row(
+            &VIEW_KEYS_KEEP,
+            "Shift+0 to 9",
+            "Keeps this view under a figure",
+            Play,
+        )
+    },
+    row(
+        // The others are the stops' too, below.
+        &[(Key::Key0, Host(HostKey::LookAgain(0)))],
+        "0 to 9",
+        "Goes back to the view kept under it",
+        Play,
+    ),
+    row(
+        &[
+            (Key::PageDown, Host(HostKey::Beside(1))),
+            (Key::PageUp, Host(HostKey::Beside(-1))),
+        ],
+        "PgUp PgDn",
+        "The train, station or company before and after",
+        Play,
+    ),
     row(
         &[(Key::V, Host(HostKey::ToggleView))],
         "V",
@@ -262,30 +310,49 @@ pub const ALL: &[Shortcut] = &[
     ),
 ];
 
-/// The row of a key, and what it does there. A key that wants the control key held does
-/// nothing without.
-pub fn of(key: Key, ctrl: bool) -> Option<(&'static Shortcut, Act)> {
-    let rows = ALL.iter().filter(|row| ctrl || !row.ctrl);
-    // One with the control key goes before the same key alone.
+/// Which keys are held beside another.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Held {
+    pub ctrl: bool,
+    pub shift: bool,
+}
+
+/// The row of a key, and what it does there. A key that wants the control key or the shift
+/// key held does nothing without.
+pub fn of(key: Key, held: Held) -> Option<(&'static Shortcut, Act)> {
+    let rows = ALL.iter();
+    let rows = rows.filter(|row| (held.ctrl || !row.ctrl) && (held.shift || !row.shift));
+    // One with another key goes before the same key alone.
+    let with = |row: &&'static Shortcut| row.ctrl || row.shift;
     let rows = rows
         .clone()
-        .filter(|row| row.ctrl)
-        .chain(rows.filter(|row| !row.ctrl));
+        .filter(with)
+        .chain(rows.filter(move |row| !with(row)));
     let mut acts = rows.flat_map(|row| row.keys.iter().map(move |(own, act)| (own, (row, *act))));
     acts.find_map(|(own, act)| (*own == key).then_some(act))
 }
 
 /// What the keys do that were pressed since the last poll: `repeated` has those that are held
 /// down again and again, and `fresh` each press once.
-pub fn acts(repeated: &[Key], fresh: &[Key], ctrl: bool) -> Vec<Act> {
+pub fn acts(repeated: &[Key], fresh: &[Key], held: Held) -> Vec<Act> {
     let known = |keys: &[Key], again: bool| -> Vec<Act> {
-        let rows = keys.iter().filter_map(|key| of(*key, ctrl));
+        let rows = keys.iter().filter_map(|key| of(*key, held));
         let rows = rows.filter(|(row, _)| row.again == again);
         rows.map(|(_, act)| act).collect()
     };
     let mut acts = known(repeated, true);
     acts.extend(known(fresh, false));
     acts
+}
+
+/// What of it is polled with the pointer. The figures are stops in the train window and views
+/// elsewhere: the controls know which is open.
+pub fn polled(act: Act) -> Option<HostKey> {
+    match act {
+        Act::Host(key) => Some(key),
+        Act::AddStop(nth) => Some(HostKey::LookAgain(nth + 1)),
+        _ => None,
+    }
 }
 
 /// The list as one reads it: what is on the keys, and what they do.
@@ -299,13 +366,18 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    const CTRL: Held = Held {
+        ctrl: true,
+        shift: false,
+    };
+
     #[test]
     fn no_key_does_two_things() {
         let mut seen = BTreeSet::new();
         for row in ALL {
             assert!(!row.name.is_empty() && !row.does.is_empty());
             for (key, _) in row.keys {
-                assert!(seen.insert((*key as u32, row.ctrl)), "{key:?}");
+                assert!(seen.insert((*key as u32, row.ctrl, row.shift)), "{key:?}");
             }
         }
     }
@@ -314,21 +386,37 @@ mod tests {
     fn a_held_key_repeats_only_where_that_is_wanted() {
         let held = [Key::Left, Key::Left, Key::H, Key::Tab, Key::V, Key::L];
         let left = Host(HostKey::Left);
-        assert_eq!(acts(&held, &[], false), [left, left]);
+        assert_eq!(acts(&held, &[], Held::default()), [left, left]);
         let fresh = [Key::V, Key::Q];
         // Q repeats, so its press is among the repeated ones.
         assert_eq!(
-            acts(&[Key::Q], &fresh, false),
+            acts(&[Key::Q], &fresh, Held::default()),
             [Host(HostKey::TurnLeft), Host(HostKey::ToggleView)]
         );
     }
 
     #[test]
     fn undo_wants_the_control_key() {
-        assert_eq!(acts(&[], &[Key::Z], true), [Host(HostKey::Undo)]);
-        assert_eq!(acts(&[], &[Key::Z], false), []);
+        assert_eq!(acts(&[], &[Key::Z], CTRL), [Host(HostKey::Undo)]);
+        assert_eq!(acts(&[], &[Key::Z], Held::default()), []);
         // Another key does the same with it.
-        assert_eq!(acts(&[], &[Key::H], true), [Host(HostKey::Log)]);
+        assert_eq!(acts(&[], &[Key::H], CTRL), [Host(HostKey::Log)]);
+    }
+
+    #[test]
+    fn a_figure_keeps_a_view_with_shift_and_goes_back_without() {
+        let shift = Held {
+            shift: true,
+            ..Held::default()
+        };
+        let keeps = |nth| [Host(HostKey::KeepView(nth))];
+        assert_eq!(acts(&[], &[Key::Key3], shift), keeps(3));
+        assert_eq!(acts(&[], &[Key::Key0], shift), keeps(0));
+        let alone = acts(&[], &[Key::Key3], Held::default());
+        assert_eq!(alone, [Act::AddStop(2)]);
+        assert_eq!(polled(alone[0]), Some(HostKey::LookAgain(3)));
+        let nought = acts(&[], &[Key::Key0], Held::default());
+        assert_eq!(polled(nought[0]), Some(HostKey::LookAgain(0)));
     }
 
     #[test]

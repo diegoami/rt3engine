@@ -443,6 +443,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Settings => "Settings",
         Control::Resign => "Resign",
         Control::Start => "Start",
+        Control::Found => "Your company",
+        Control::FoundNow => "Found it",
+        Control::LeaveFounding => "Not now",
+        Control::OtherName => "Another",
         Control::TurnStation(steps) => {
             if steps < 0 {
                 "<"
@@ -482,6 +486,14 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Copy => "Copy train",
         Control::CopyNow => "Buy",
         Control::KeepTrain => "Keep it",
+        // Its window has other words for some.
+        Control::Beside(_) => "Next",
+        Control::LookAgain(_) => "Kept view",
+        Control::KeepView(_) => "Keep this view",
+        Control::NewLook => "Look at it",
+        Control::NewTrains => "Your trains",
+        Control::NewName => "Name it",
+        Control::LeaveNew => "Close",
         Control::Name(_) => "Rename",
         Control::NameNow => "OK",
         Control::LeaveName => "Cancel",
@@ -547,6 +559,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Station(_)
         | Control::Train(_)
         | Control::Priority(_)
+        | Control::HeadFor(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
@@ -560,6 +573,12 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Lasting
         | Control::Answer(_)
         | Control::AskDeal(_)
+        | Control::Trade { .. }
+        | Control::Issue(_)
+        | Control::OwnMoney(_)
+        | Control::OutsideMoney(_)
+        | Control::Emblem(_)
+        | Control::ShareCurve(_)
         | Control::MakeDeal
         | Control::AskRights(_) => "",
         Control::Bank(BankPage::Company) => "Firm",
@@ -967,6 +986,19 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
         ),
+        Control::Beside(_) => ("Next", "The train, station or company beside this one."),
+        Control::LookAgain(_) => ("Kept view", "Go back to a view you kept."),
+        Control::KeepView(_) => ("Keep this view", "A figure goes back to it."),
+        Control::NewLook => ("Look at it", "See more of what is new."),
+        Control::NewName => ("Name it", "Give the train a name of your own."),
+        Control::NewTrains => (
+            "Your trains",
+            "The oldest first. Click one, then New locomotive.",
+        ),
+        Control::LeaveNew => (
+            "Close",
+            "The options say which such windows open by themselves.",
+        ),
         Control::AllTrains => ("All trains", "Go back to the list."),
         Control::SortTrains(true) => (
             "Find and sort trains",
@@ -1041,6 +1073,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
         Control::Priority(_) => ("Priority", "Click for the next one."),
+        // `RT3.lng` 907 says the first of it; what it costs is ours.
+        Control::HeadFor(_) => (
+            "Send it there now",
+            "Green is where it goes. Its goods lose worth, and those aboard then pay nothing.",
+        ),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",
@@ -1157,6 +1194,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "What waiting, spoiling, age and stops come to, in numbers.",
         ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
+        Control::Issue(by) if by < 0 => ("The issue before", "What the papers said earlier."),
+        Control::Issue(_) => ("The next issue", "What the papers said later."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
         Control::Cargo | Control::TakesOn => (
             "Adjust the cargo",
@@ -1281,13 +1320,13 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Look at this company",
                 "What it has, owes and earns, and what became of it.",
             ),
-            BankPage::Others => (
-                "Shares of others",
-                "Every other company, what its shares cost and how many you have.",
-            ),
             BankPage::Stock(_) => (
                 "Shares of this company",
-                "Buy and sell them for yourself, with your own money.",
+                "What they stand for, and who has them.",
+            ),
+            BankPage::Country(_) => (
+                "How it stands with this country",
+                "What a year's loads give and take, and how many there are so far.",
             ),
             BankPage::Offer(..) => (
                 "An offer to merge",
@@ -1299,6 +1338,31 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Go back to the map. Nothing is bought or sold by it.",
         ),
         Control::BankScroll(_) => ("Read on", "More of these. The wheel does it too."),
+        Control::Found => (
+            "Found your company",
+            "Choose its money, its name and its emblem. Start takes what is proposed.",
+        ),
+        Control::OwnMoney(_) => (
+            "Your own money",
+            "What you put in yourself. The more it is, the more the investors offer.",
+        ),
+        Control::OutsideMoney(_) => (
+            "The investors' money",
+            "More cash for the company, and a smaller part of it for you.",
+        ),
+        Control::Emblem(_) => ("Its emblem", "Your company has it in every list."),
+        Control::OtherName => ("Another name", "Proposes one. You can also type your own."),
+        Control::FoundNow => ("Found it", "The game begins with this company. (Enter)"),
+        Control::LeaveFounding => ("Not now", "Nothing is founded: go back."),
+        Control::Trade { buys: true, .. } => (
+            "Buy shares",
+            "At once, with your own money: the price then rises. With Shift five times.",
+        ),
+        Control::Trade { buys: false, .. } => (
+            "Sell shares",
+            "At once, for yourself: the price then falls. With Shift five times.",
+        ),
+        Control::ShareCurve(_) => ("Its curve", "Shows it year by year, or no more."),
         Control::AskDeal(_) => (
             "Ask about this",
             "See what it costs and what it means. You are asked once more before it is done.",

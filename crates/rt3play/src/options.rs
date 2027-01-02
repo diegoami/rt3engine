@@ -66,8 +66,9 @@ pub struct Options {
     /// How large the panels are, in percent of what is usual for the window. A window
     /// without the room for it has the nearest that it has room for.
     pub size: u32,
-    /// The light stays at noon, and does not go by from dawn to night and on.
-    pub noon: bool,
+    /// The hour that the light stays at, 0 to 23; `None` where it goes by from dawn to night
+    /// and on.
+    pub hour: Option<u32>,
     /// How much brighter nights are than the darkest, in percent.
     pub night: u32,
     /// The grade of weather that stays, 0 clear to 8 storms; else it comes and goes.
@@ -78,18 +79,39 @@ pub struct Options {
     pub music: u32,
     /// The view moves while the pointer rests at the window's edge.
     pub edge: bool,
+    /// A window tells of a new locomotive, of a new kind of industry, and of industry that
+    /// works in another way; else a line in the corner does.
+    pub new_engines: bool,
+    /// The ledger opens as a year ends.
+    pub yearly_ledger: bool,
+    pub new_industry: bool,
+    pub new_recipes: bool,
+    /// A train that sets a record of speed.
+    pub records: bool,
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
     pub speech: u32,
 }
 
-/// The original's words for the two (`RT3.lng`, 2694 and 2707).
-pub fn light_words(noon: bool) -> &'static str {
-    match noon {
-        true => "Frozen at noon",
-        false => "Normal day/night cycling",
+/// The hour at which light is held first.
+pub const NOON: u32 = 12;
+
+/// The original's words for the light (`RT3.lng`, 2694 to 2718).
+pub fn light_words(hour: Option<u32>) -> String {
+    match hour {
+        None => "Normal day/night cycling".to_string(),
+        Some(0) => "Frozen at midnight".to_string(),
+        Some(NOON) => "Frozen at noon".to_string(),
+        Some(hour) if hour < NOON => format!("Frozen at {hour}am"),
+        Some(hour) => format!("Frozen at {}pm", hour - NOON),
     }
+}
+
+/// The hour so many later, round the clock; from noon on where none is held.
+pub fn hour_beside(hour: Option<u32>, by: i32) -> Option<u32> {
+    let now = hour.unwrap_or(NOON) as i32;
+    Some((now + by).rem_euclid(24) as u32)
 }
 
 /// The original's words for the weather (`RT3.lng`, 2719 to 2728).
@@ -123,12 +145,17 @@ impl Default for Options {
             times: false,
             speed: Speed::default(),
             size: 100,
-            noon: false,
+            hour: None,
             night: 0,
             weather: None,
             trees_aside: false,
             music: 100,
             edge: true,
+            new_engines: true,
+            yearly_ledger: true,
+            new_industry: true,
+            new_recipes: true,
+            records: true,
             sounds: 100,
             speech: 100,
         }
@@ -154,8 +181,18 @@ impl Options {
                     options.speed = one.map_or(options.speed, |one| one.0);
                 }
                 "frame-times" => options.times = value == "yes",
-                "light" => options.noon = value == "noon",
+                "light" => {
+                    options.hour = match value {
+                        "noon" => Some(NOON),
+                        hour => hour.parse().ok().filter(|hour| *hour < 24),
+                    }
+                }
                 "edge" => options.edge = value != "still",
+                "new-locomotive" => options.new_engines = value != "line",
+                "yearly-ledger" => options.yearly_ledger = value != "stays-shut",
+                "new-industry" => options.new_industry = value != "line",
+                "new-recipes" => options.new_recipes = value != "line",
+                "speed-record" => options.records = value != "line",
                 "hide-trees" => options.trees_aside = value == "yes",
                 "weather" => {
                     let grade = value.parse().ok();
@@ -191,13 +228,19 @@ impl Options {
     pub fn to_text(self) -> String {
         let lines = Lines::ALL.iter().find(|one| one.0 == self.lines);
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
+        let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
             self.size,
-            if self.noon { "noon" } else { "cycling" },
+            // Noon under its name, as a program knows it that holds no other hour.
+            match self.hour {
+                None => "cycling".to_string(),
+                Some(NOON) => "noon".to_string(),
+                Some(hour) => hour.to_string(),
+            },
             self.night,
             self.weather
                 .map_or("cycling".to_string(), |grade| grade.to_string()),
@@ -205,7 +248,16 @@ impl Options {
             self.music,
             self.sounds,
             self.speech,
-            if self.edge { "moves" } else { "still" }
+            if self.edge { "moves" } else { "still" },
+            window(self.new_engines),
+            window(self.new_industry),
+            window(self.new_recipes),
+            window(self.records),
+            if self.yearly_ledger {
+                "opens"
+            } else {
+                "stays-shut"
+            }
         )
     }
 }
@@ -258,12 +310,17 @@ mod tests {
             times: true,
             speed: Speed::Fast,
             size: 125,
-            noon: true,
+            hour: Some(22),
             night: 30,
             weather: Some(8),
             trees_aside: true,
             music: 30,
             edge: false,
+            new_engines: false,
+            yearly_ledger: false,
+            new_industry: false,
+            new_recipes: false,
+            records: false,
             sounds: 0,
             speech: 30,
         };

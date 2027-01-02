@@ -213,6 +213,8 @@ fn button(control: Control) -> Button {
             MenuDo::Slower
             | MenuDo::Faster
             | MenuDo::Smaller
+            | MenuDo::Earlier
+            | MenuDo::Later
             | MenuDo::Larger
             | MenuDo::Darker
             | MenuDo::Brighter
@@ -234,7 +236,14 @@ fn button(control: Control) -> Button {
         | Control::KeepTrain
         | Control::ReplaceNow
         | Control::UpgradeNow
+        | Control::NewLook
+        | Control::NewTrains
+        | Control::NewName
+        | Control::LeaveNew
         | Control::NameNow
+        | Control::FoundNow
+        | Control::LeaveFounding
+        | Control::Found
         | Control::LeaveName => Button::Dialog,
         Control::Train(_)
         | Control::Works(_)

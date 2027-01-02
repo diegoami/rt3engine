@@ -12,6 +12,8 @@ use rt3_kit::standing as kit;
 
 use crate::bridge::{BridgeKind, RailPoint, Raised};
 use crate::carriage::{CarChoice, Extras};
+use crate::pull::Trouble;
+use crate::session::Priority;
 use crate::track::{distance, nearest_on_segment, WorldPoint};
 
 /// The version of these rules a new game is started with.
@@ -403,6 +405,13 @@ pub struct Train {
     pub goods: Vec<Goods>,
     /// Its accounts before the game began. A view, not in the digest.
     pub books: TrainBooks,
+    /// What the player told it of who goes first, and a breakdown that it is in.
+    pub priority: Priority,
+    pub trouble: Option<Trouble>,
+    /// The name that a record gave it, and its mean speed in miles an hour since it came to a
+    /// stop.
+    pub famous: Option<String>,
+    pub mean: f64,
 }
 
 /// What a train did before the game began: what it brought, its upkeep and its fuel, both less
@@ -441,6 +450,10 @@ impl Train {
             run: _,
             books: _,
             goods: _,
+            priority: _,
+            trouble: _,
+            famous: _,
+            mean: _,
         } = self;
         writeln!(
             out,
@@ -478,6 +491,8 @@ pub struct Goods {
     pub value: f32,
     /// The part of that it still pays.
     pub kept: f32,
+    /// What it was worth where it was loaded.
+    pub cost: f32,
 }
 
 /// What a train takes on at a stop.
@@ -513,6 +528,8 @@ pub struct Railway {
     /// The loads that came to each of them and left, and what they were paid, in the year the
     /// game begins in and the one before. A view, not in the digest.
     pub building_moved: Vec<[[f64; 4]; 2]>,
+    /// The company's record of speed in miles an hour, 0 where it is not known.
+    pub record: f64,
 }
 
 /// How many of each kind of piece a railway has, a double one once.
@@ -672,6 +689,9 @@ pub struct Railways {
     /// Where an end of its own lines joins another company's track: the line, which end, and
     /// the company. Without the rule for such track they are left out.
     pub joints: Vec<(usize, u8, u32)>,
+    /// The record of speed of the player's company, whether it has a railway or not; 0 where it
+    /// is not known.
+    pub record: f64,
 }
 
 impl Railways {
@@ -703,6 +723,15 @@ pub trait Catalogue {
 }
 
 impl Railways {
+    /// Has all trains go by normal priority, and none broken down, as the games do that were
+    /// begun before these were read.
+    pub fn forget_what_holds_trains(&mut self) {
+        let all = self.own.iter_mut().chain(&mut self.others);
+        for train in all.flat_map(|railway| &mut railway.trains) {
+            (train.priority, train.trouble) = (Priority::default(), None);
+        }
+    }
+
     /// Leaves it open whether stops where each car is chosen by itself stay so. Without that
     /// they take any cargo, and are counted among what is left out.
     pub fn choose_by_car(&mut self, keeps: bool) {
@@ -729,6 +758,9 @@ pub fn read(bytes: &[u8], catalogue: &dyn Catalogue) -> Option<Railways> {
     let books = rt3_kit::money::read(bytes).and_then(|start| start.company);
     for company in &map.companies {
         let own = map.player == Some(company.id);
+        if own {
+            standing.record = company.record;
+        }
         let mut laid = Laid::default();
         let mut railway = railway(&map, company, catalogue, &mut laid);
         if railway.is_empty() {
@@ -886,6 +918,7 @@ fn railway(
             .collect(),
         building_paid: stations.iter().map(|one| one.paid).collect(),
         building_moved: stations.iter().map(|one| one.moved).collect(),
+        record: company.record,
     }
 }
 
@@ -951,6 +984,7 @@ fn taken_over(
             loads: car.loads,
             value: car.value,
             kept: car.kept,
+            cost: car.cost,
         })
     });
     // The kinds are of four times each: *CaboA* to *CaboD*.
@@ -981,6 +1015,19 @@ fn taken_over(
             pace: train.pace,
         },
         goods: goods.collect(),
+        priority: match train.priority {
+            0 => Priority::Stopped,
+            1 => Priority::Low,
+            3 => Priority::High,
+            _ => Priority::Normal,
+        },
+        trouble: train.breakdown.map(|one| Trouble {
+            crash: one.crash,
+            runs_out: one.runs_out,
+            stands: one.stands,
+        }),
+        famous: train.famous.clone(),
+        mean: train.mean.max(0.0),
     }
 }
 

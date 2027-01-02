@@ -90,7 +90,10 @@ The same list is in the game: `Esc`, *Shortcuts*.
 | `Tab` | Puts all panels away, and brings them back; *Hide* in the bar does the same |
 | `H` | Opens the log of all that happened, back to the first day |
 | `P` | Pauses, and goes on |
-| Arrows, `+` `-`, `Q` `E`, `R` `F` | Move, zoom, turn and tilt the view; the mouse drags, and its wheel zooms |
+| Arrows, `+` `-`, `Q` `E`, `Home` `End` | Move, zoom, turn and tilt the view; the mouse drags, and its wheel zooms |
+| `F` | Find a town by its first letters |
+| `Shift+0` to `Shift+9`, `0` to `9` | Keep this view under a figure, and go back to it (in the train window the figures are stops) |
+| `Page Up`, `Page Down` | The train, station or company before and after the one you look at |
 | `V` | Changes between the map and the 3D view |
 | `F8` | Changes between the graphics card and the processor |
 | `F9` | Shows who draws the 3D view, and how long a picture takes |

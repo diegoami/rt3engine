@@ -38,8 +38,10 @@ The scripted player has the loads as before (`goal_to_play`), so its games are t
 
 ## In the window
 
-The briefing says each way to lose, after the medals. **Not the eight whose loss is to run no company:** in `v0.12.0` whoever loses their company has lost the scenario at once, on every map.
+The briefing says each way to lose, after the medals. In a game of `money` 5 or less, as in `v0.12.0`, **not the eight whose loss is to run no company or that none is left:** whoever loses their company has lost the scenario at once there, on every map. From `money` 6 on the scenario goes on ([without-a-company-v1.md](without-a-company-v1.md)), and these eight are said too. Who has lost their company on one of the six maps that ask for one is told when the scenario is lost by it.
 
-**Not told:** in the window, what a year gives and takes with each country of *Alternate USA*, and how often it came near on *Spanish Mainline*. The data has those; it does not have which events of *Alternate USA* move points beside the hauls. Nothing of the maps for several players.
+**On *Alternate USA* a click on a country in the pane** opens its page: its points, whether years count there yet, what a year's loads give and take and how many there are so far, *Find it*, and the way to the next one. Eight places have room in the pane; the last one, *and 2 more*, opens the eighth country. It needs a game with costs. `window_countries` goes through all nine at three sizes.
+
+**Not told:** in the window, how often it came near on *Spanish Mainline*. The data has those; it does not have which events of *Alternate USA* move points beside the hauls. Nothing of the maps for several players.
 
 `crates/rt3ctl/tests/goal_in_full.rs` holds the words of all 41 maps, and a year of *Alternate USA* in which Louisiana is opened and gets nothing: one point less there, none elsewhere.

@@ -76,6 +76,9 @@ impl Player {
         };
         let size = self.size_for(town, f64::INFINITY);
         self.towns[town].goods = self.session.goods_round(at, size);
+        if self.knows_makers {
+            self.towns[town].made = self.made_round(at, size, town);
+        }
         let reach = self.session.station_reach(at, size);
         if let (Some(sight), Some(reach)) = (&mut self.sight, reach) {
             if sight.houses[town] == 0.0 {

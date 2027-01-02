@@ -33,21 +33,25 @@ mod bank;
 mod bars;
 mod cargo;
 mod cargomap;
+mod founding;
 mod ledger;
 mod lists;
 mod log;
+mod market;
 mod menu;
 mod naming;
 mod news;
+mod novelty;
 mod open;
 mod paint;
+mod paper;
 mod places;
 mod roster;
 mod routes;
 mod rows;
 mod watch;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use client_core::roster::Field;
@@ -63,7 +67,10 @@ use rt3_kit::profile::Profile;
 use crate::clock::{SessionClock, Speed};
 use crate::host::SessionHost;
 use crate::log::Topic;
-use crate::railway::{BankPage, CargoSheet, Larger, LedgerPage, Railway, RightsView, WorksPage};
+use crate::novelty::{About, Novelty};
+use crate::railway::{
+    BankPage, CargoSheet, Draft, Larger, LedgerPage, Railway, RightsView, WorksPage,
+};
 use crate::skin::{Board, Face, Skin};
 use crate::{PointerState, Poll, Projection};
 pub use bars::{Bar, Roll};
@@ -340,6 +347,18 @@ pub enum Control {
     Copy,
     CopyNow,
     KeepTrain,
+    /// Of the window that tells of something new: goes to it, to the trains it could serve, or
+    /// closes the window.
+    NewLook,
+    NewTrains,
+    /// Gives a name to the train that set a record.
+    NewName,
+    LeaveNew,
+    /// Goes to the next or the one before of what the pane is about.
+    Beside(i32),
+    /// Goes back to a view the player kept under a figure, or keeps the one now.
+    LookAgain(usize),
+    KeepView(usize),
     /// Asks for a name, gives it, or not.
     Name(Named),
     NameNow,
@@ -462,6 +481,22 @@ pub enum Control {
     TurnTo(BankPage),
     CloseBank,
     BankScroll(i32),
+    /// Buys or sells shares of a company, the player's for `None`, at once.
+    Trade {
+        company: Option<u32>,
+        buys: bool,
+    },
+    /// The window in which the company is founded, and what is in it: its sums by the place on
+    /// the slider, its emblem, another name, and the two ways out.
+    Found,
+    OwnMoney(u8),
+    OutsideMoney(u8),
+    Emblem(u8),
+    OtherName,
+    FoundNow,
+    LeaveFounding,
+    /// Shows or hides a curve of the stock market.
+    ShareCurve(usize),
     /// Asks about a deal with bonds or shares, makes it, or closes the question.
     AskDeal(Deal),
     MakeDeal,
@@ -475,6 +510,10 @@ pub enum Control {
     Lasting,
     /// Scrolls what is open of it, by lines or rows, and closes it.
     NewsScroll(i32),
+    /// Sends the train that is looked at to one of its stops, by its place among them.
+    HeadFor(usize),
+    /// The newspaper before this one or after it.
+    Issue(i32),
     CloseNews,
     /// Gives the nth answer to the map's question.
     Answer(usize),
@@ -566,6 +605,40 @@ impl Control {
             }
             Control::BankScroll(by) => chrome.scroll_bank(by),
             Control::AskDeal(deal) => chrome.ask_deal(Some(deal)),
+            Control::ShareCurve(nth) => chrome.turn_curve(nth),
+            Control::Found => {
+                chrome.open_founding(host.propose_founding());
+                chrome.open_bank(None);
+            }
+            Control::OwnMoney(place) => chrome.slide_founding(true, place),
+            Control::OutsideMoney(place) => chrome.slide_founding(false, place),
+            Control::Emblem(nth) => {
+                if let Some(draft) = &mut chrome.founding {
+                    draft.emblem = nth;
+                }
+            }
+            Control::OtherName => {
+                if let Some(draft) = &mut chrome.founding {
+                    draft.names += 1;
+                    if let Some(name) = host.proposed_name(draft.names) {
+                        draft.name = name;
+                    }
+                }
+            }
+            Control::FoundNow => {
+                if let Some(draft) = chrome.founding.clone() {
+                    if host.found_company(&draft).is_ok() {
+                        chrome.founding = None;
+                        chrome.announce(&format!("{} is founded", host.own_name()), now_ms);
+                    }
+                }
+            }
+            Control::LeaveFounding => chrome.leave_founding(),
+            // The figures and the log say that it is done.
+            Control::Trade { company, buys } => {
+                let asks = host.trade(company, buys, chrome.times());
+                chrome.ask_deal(asks);
+            }
             Control::LeaveAsking => chrome.ask_deal(None),
             Control::MakeDeal => {
                 if let Some(deal) = chrome.sure_deal() {
@@ -752,6 +825,49 @@ impl Control {
                     host.pick_idle_train();
                 }
             }
+            Control::NewLook => match chrome.leave_new() {
+                Some(About::Engine(name)) => {
+                    Control::Tool(Tool::Train).apply(host, clock, chrome, now_ms);
+                    host.choose_engine(&name);
+                    chrome.engine_page = None;
+                }
+                Some(About::Industry { works, .. }) => host.show_industry(works),
+                Some(About::Record(train)) => {
+                    Control::Train(train).apply(host, clock, chrome, now_ms);
+                }
+                Some(About::Year(_)) => {
+                    Control::Ledger.apply(host, clock, chrome, now_ms);
+                    chrome.cargo.waits = true;
+                }
+                _ => {}
+            },
+            Control::Beside(by) => match chrome.next_one(by) {
+                Some(control) => control.apply(host, clock, chrome, now_ms),
+                None => chrome.announce("Look at a train, a station or a company first", now_ms),
+            },
+            Control::LookAgain(nth) => {
+                if !host.look_again(nth) {
+                    let words = format!("No view is kept under {nth}: Shift+{nth} keeps one");
+                    chrome.announce(&words, now_ms);
+                }
+            }
+            Control::KeepView(nth) => {
+                host.keep_view(nth);
+                chrome.announce(&format!("This view is kept: {nth} goes back to it"), now_ms);
+            }
+            Control::NewName => {
+                if let Some(About::Record(train)) = chrome.leave_new() {
+                    Control::Name(Named::Train(train)).apply(host, clock, chrome, now_ms);
+                }
+            }
+            Control::NewTrains => {
+                chrome.leave_new();
+                Control::List(List::Trains).apply(host, clock, chrome, now_ms);
+                chrome.oldest_trains();
+            }
+            Control::LeaveNew => {
+                chrome.leave_new();
+            }
             Control::LeaveTrain => {
                 let replacing = chrome.railway.replacing.is_some();
                 host.select_tool(Tool::Select);
@@ -791,6 +907,12 @@ impl Control {
             Control::Priority(id) => {
                 // A refusal says itself why.
                 let _ = host.next_priority(id);
+            }
+            Control::HeadFor(stop) => {
+                if let Some(train) = chrome.railway.owned {
+                    // A refusal says itself why.
+                    let _ = host.send_to(train, stop);
+                }
             }
             Control::Train(id) => {
                 chrome.one_train = host.choose_train(id);
@@ -853,9 +975,21 @@ impl Control {
                 let text = host.given_name(what);
                 let taken = match what {
                     Named::State => host.states(),
+                    Named::Town => host.town_names(),
                     _ => Vec::new(),
                 };
                 chrome.naming = Some(Naming { what, text, taken });
+            }
+            Control::NameNow if naming.as_ref().is_some_and(|one| one.what == Named::Town) => {
+                let found = naming.as_ref().and_then(Naming::found);
+                match found.map(str::to_string) {
+                    Some(town) => {
+                        host.find_town(&town);
+                        chrome.announce(&town, now_ms);
+                    }
+                    // It stays to be changed.
+                    None => chrome.naming = naming,
+                }
             }
             Control::NameNow => {
                 // One that is refused stays to be changed; the refusal says itself why.
@@ -905,6 +1039,7 @@ impl Control {
             Control::NewsStatus => chrome.read_news(Some(Sheet::Status)),
             Control::Lasting => chrome.read_news(Some(Sheet::Lasting)),
             Control::NewsScroll(by) => chrome.scroll_news(by),
+            Control::Issue(by) => chrome.turn_issue(by),
             Control::CloseNews => chrome.close_news(),
             Control::Answer(answer) => {
                 if host.answer(answer).is_ok() {
@@ -968,6 +1103,7 @@ impl Control {
                 }
             }
             Control::FindGoal(index) => {
+                chrome.open_bank(None);
                 if let Some(words) = host.find_for_goal(index) {
                     chrome.announce(&words, now_ms);
                 }
@@ -1308,8 +1444,11 @@ pub struct Shown {
     map: routes::MapView,
     engines: Option<usize>,
     news: DeskShown,
+    novelty: Option<Novelty>,
     cargo: cargo::CargoDesk,
     bank: bank::BankDesk,
+    founding: Option<Draft>,
+    many: bool,
     tip: bool,
     watching: (Option<Watching>, bool),
     bare: [bool; 2],
@@ -1428,11 +1567,19 @@ pub struct Chrome {
     cargo: cargo::CargoDesk,
     /// The company's money and the stock market.
     bank: bank::BankDesk,
+    /// How the company is to be founded, while the window for it is open, and whether the
+    /// briefing led there.
+    founding: Option<Draft>,
+    briefs: bool,
+    /// Whether the shift key is held.
+    many: bool,
     /// The picture the pointer rests on, since when, and whether for long enough to be told
     /// what it is.
     rested: Option<(Control, u64)>,
     tip: bool,
     /// The bar of a window that watches.
+    /// What is new and was not told yet.
+    novelties: VecDeque<Novelty>,
     watching: Option<Watching>,
     /// Whether one who watches has the objective's pane open. Else the strip is one line of
     /// what is asked for, and the world has its room.
@@ -1657,8 +1804,12 @@ impl Chrome {
             book: log::Book::default(),
             cargo: cargo::CargoDesk::default(),
             bank: bank::BankDesk::default(),
+            founding: None,
+            briefs: false,
+            many: false,
             rested: None,
             tip: false,
+            novelties: VecDeque::new(),
             watching: None,
             unfolded: false,
             bare: false,
@@ -1798,6 +1949,11 @@ impl Chrome {
     /// Where the world is drawn, and the size of the frame its host draws.
     pub fn viewport(&self) -> Rect {
         self.viewport
+    }
+
+    /// How many of the window's pixels one of the art is.
+    fn art_scale(&self) -> f64 {
+        self.board.scale()
     }
 
     /// Art pixels as window pixels.
@@ -1964,6 +2120,7 @@ impl Chrome {
             );
         }
         placed.extend(self.start());
+        placed.extend(self.founding_buttons());
         placed.extend(self.news_buttons());
         placed.extend(self.cargo_buttons());
         placed.extend(self.bank_buttons());
@@ -1971,6 +2128,7 @@ impl Chrome {
         placed.extend(self.back_to_the_campaign());
         placed.extend(self.retire_buttons());
         placed.extend(self.name_buttons());
+        placed.extend(self.novelty_buttons());
         placed.extend(self.rights_buttons());
         placed.extend(self.industry_buttons());
         placed.extend(self.take_buttons());
@@ -2065,7 +2223,7 @@ impl Chrome {
         let sheet = if self.file {
             Some(self.file_controls().to_vec())
         } else if self.briefing && self.briefing_rect().contains(x, y) {
-            Some(vec![Control::Start])
+            Some(vec![Control::Start, Control::Found])
         } else if self.news_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.news_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
@@ -2086,8 +2244,18 @@ impl Chrome {
                 Control::CopyNow,
                 Control::KeepTrain,
             ])
+        } else if self.founding_rect().is_some_and(|rect| rect.contains(x, y)) {
+            let own = self.founding_buttons().into_iter();
+            Some(own.map(|placed| placed.control).collect())
         } else if self.name_rect().is_some_and(|rect| rect.contains(x, y)) {
             Some(vec![Control::NameNow, Control::LeaveName])
+        } else if self.novelty_rect().is_some_and(|rect| rect.contains(x, y)) {
+            Some(vec![
+                Control::NewLook,
+                Control::NewTrains,
+                Control::NewName,
+                Control::LeaveNew,
+            ])
         } else if self.rights_rect().is_some_and(|rect| rect.contains(x, y)) {
             let own = self.rights_buttons().into_iter();
             Some(own.map(|placed| placed.control).collect())
@@ -2139,6 +2307,8 @@ impl Chrome {
             self.result_rect(),
             self.retire_rect(),
             self.name_rect(),
+            self.founding_rect(),
+            self.novelty_rect(),
             self.rights_rect(),
             self.industry_rect(),
             self.take_rect(),
@@ -2503,8 +2673,11 @@ impl Chrome {
             map: self.map,
             engines: self.engine_page,
             news: self.news_shown(),
+            novelty: self.novelty().cloned(),
             cargo: self.cargo_desk_shown(),
             bank: self.bank_shown(),
+            founding: self.founding.clone(),
+            many: self.many,
             tip: self.tip,
             watching: (self.watching.clone(), self.unfolded),
             bare: [self.bare, self.way_back],
@@ -2579,9 +2752,18 @@ impl Chrome {
     }
 
     /// The briefing's Start button, while the briefing is shown.
-    fn start(&self) -> Option<Placed> {
-        self.briefing
-            .then(|| self.sheet_button(self.briefing_rect(), Control::Start))
+    fn start(&self) -> Vec<Placed> {
+        if !self.briefing {
+            return Vec::new();
+        }
+        let start = self.sheet_button(self.briefing_rect(), Control::Start);
+        if !self.railway.may_found {
+            return vec![start];
+        }
+        // Beside it the way to the window in which the company is founded. Start stays where it
+        // is on every map.
+        let found = self.sheet_button(self.briefing_rect(), Control::Found);
+        vec![start, self.beside(found, 185.0)]
     }
 
     /// Tells the chrome how the scenario stands (#314): its headline, once
@@ -2619,7 +2801,7 @@ impl Chrome {
     }
 
     /// The sheets that the player opens, and whether each is open.
-    fn own_sheets(&self) -> [bool; 7] {
+    fn own_sheets(&self) -> [bool; 8] {
         [
             self.briefing,
             self.bank_rect().is_some(),
@@ -2627,13 +2809,14 @@ impl Chrome {
             self.retiring.is_some() || self.naming.is_some(),
             self.rights || self.asking.is_some(),
             self.reads_news(),
+            self.founding.is_some(),
             self.file,
         ]
     }
 
     /// Closes what was open before another sheet was opened: two of them would lie on each
     /// other, with their buttons.
-    fn keep_the_newest(&mut self, before: [bool; 7]) {
+    fn keep_the_newest(&mut self, before: [bool; 8]) {
         let now = self.own_sheets();
         let opened = (0..now.len()).find(|sheet| now[*sheet] && !before[*sheet]);
         if let Some(opened) = opened {
@@ -2665,6 +2848,9 @@ impl Chrome {
             self.read_news(None);
         }
         if closes(6) {
+            self.founding = None;
+        }
+        if closes(7) {
             self.file = false;
         }
     }
@@ -3050,6 +3236,37 @@ impl Chrome {
         (trains.len() > 1).then(|| trains[next as usize].id)
     }
 
+    /// What the key for the next one leads to, where the pane or the bank's page is about one of
+    /// several: a train, a station of the player's or a company.
+    fn next_one(&self, by: i32) -> Option<Control> {
+        fn next<T: PartialEq + Copy>(all: &[T], now: T, by: i32) -> Option<T> {
+            let at = all.iter().position(|one| *one == now)? as i64;
+            let next = (at + i64::from(by)).rem_euclid(all.len() as i64);
+            (all.len() > 1).then(|| all[next as usize])
+        }
+        let company = match self.wants_bank() {
+            (Some(BankPage::Company), None) => Some(None),
+            (Some(BankPage::Other(id)), None) => Some(Some(id)),
+            _ => None,
+        };
+        if let Some(company) = company {
+            return next(&self.companies_listed(), company, by).map(Control::Firm);
+        }
+        match self.showing() {
+            Pane::Service => self.train_beside(by).map(|_| Control::TurnTrain(by)),
+            Pane::Stations => {
+                let all = self.stations_listed();
+                // None is looked at yet: the first is.
+                match self.inspected {
+                    Some(one) => next(&all, one, by),
+                    None => all.first().copied(),
+                }
+                .map(Control::Station)
+            }
+            _ => None,
+        }
+    }
+
     /// The arrows to those beside it, under the button for its priority, as the original's
     /// window about a train has them.
     fn turn_train_buttons(&self, room: Rect) -> Vec<Placed> {
@@ -3204,15 +3421,25 @@ impl Chrome {
         }
     }
 
+    /// What a click on a condition does: a country has a page of its own, and the others are
+    /// found on the map.
+    fn of_condition(&self, index: usize) -> Control {
+        match index < self.railway.countries {
+            true => Control::Bank(BankPage::Country(index as u8)),
+            false => Control::FindGoal(index),
+        }
+    }
+
     fn goal_controls(&self) -> Vec<Placed> {
         let count = self.findable.len();
         let rows = self
             .findable
             .iter()
             .enumerate()
-            .filter(|(_, there)| **there);
+            .filter(|(_, there)| **there)
+            .take_while(|(index, _)| *index < paint::ROOM_FOR_STEPS);
         rows.map(|(index, _)| Placed {
-            control: Control::FindGoal(index),
+            control: self.of_condition(index),
             rect: self.step_rect(index, count),
             label: String::new(),
         })
@@ -3391,6 +3618,7 @@ impl Chrome {
                     let owned = self.railway.owned;
                     placed.extend(owned.and_then(|id| self.priority_button(id, room)));
                     placed.extend(self.turn_train_buttons(room));
+                    placed.extend(self.heading_buttons());
                     let own = self.railway.owned.map(|id| Control::Name(Named::Train(id)));
                     let own = own.into_iter().chain([Control::PickTrain]);
                     let own = own.chain(self.railway.retirable.then_some(Control::Retire));
@@ -3679,6 +3907,20 @@ impl Chrome {
         }
         if poll.keys.contains(&crate::HostKey::Log) && !covered {
             clicks.push(Control::Log);
+        }
+        for key in &poll.keys {
+            // In the train window the figures are stops.
+            let free = !self.file && !self.briefing && !menu && self.watching.is_none();
+            let control = match *key {
+                crate::HostKey::FindTown if !covered => Control::Name(Named::Town),
+                crate::HostKey::Beside(by) if !covered => Control::Beside(by),
+                crate::HostKey::LookAgain(nth) if free && !self.drafting() => {
+                    Control::LookAgain(nth)
+                }
+                crate::HostKey::KeepView(nth) if free => Control::KeepView(nth),
+                _ => continue,
+            };
+            clicks.push(control);
         }
         if poll.keys.contains(&crate::HostKey::Panels) && !self.file && !self.briefing && !menu {
             clicks.push(Control::Panels);

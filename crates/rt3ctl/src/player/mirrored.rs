@@ -97,7 +97,9 @@ impl Player {
         let mut refused: Vec<(Shunned, u32)> = Vec::new();
         let mut count = [0usize; 2];
         let mut months = 0;
-        while !game.finished() && game.outcome() == Outcome::Pending {
+        let plays =
+            |game: &Session| game.outcome() == Outcome::Pending && game.company_lost().is_none();
+        while !game.finished() && plays(&game) {
             let known = game.orders().len();
             let shuns = refused.iter().filter(|(_, until)| *until > months);
             let shuns = Shuns(shuns.map(|(one, _)| one.clone()).collect());
@@ -168,8 +170,7 @@ pub(crate) fn turn(session: Session, kept: Option<&Value>, shunned: Vec<Shunned>
     bot.trace = true;
     bot.visible_only = true;
     bot.visible_objectives = true;
-    bot.leaves_nothing = true;
-    bot.branches_off = true;
+    bot.play_as(super::BOT_VERSION);
     bot.of_a_save = true;
     bot.sight = Some(Sight::new(bot.towns.len()));
     match kept {

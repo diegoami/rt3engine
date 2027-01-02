@@ -82,6 +82,8 @@ type Named = (String, usize);
 struct Sides {
     /// By the file of the locomotive, in lower case.
     engines: HashMap<String, Named>,
+    /// The short name and the id of its body, by which its painting is called.
+    painted: HashMap<String, (String, String)>,
     /// The kind of car, the years it is loaded in and its picture, in the order in which the
     /// rules look for the car a cargo is loaded into.
     cars: Vec<(String, [u32; 2], Named)>,
@@ -102,6 +104,11 @@ impl Sides {
         let place = |body: &CarType| (body.tail_name.clone(), body.tail_u32s[0] as usize);
         let engines = bodies.iter().filter(|(_, body)| body.flag == ENGINE);
         let engines = engines.map(|(_, body)| (body.lco_name.to_ascii_lowercase(), place(body)));
+        let painted = bodies.iter().filter(|(_, body)| body.flag == ENGINE);
+        let painted = painted.map(|(_, body)| {
+            let names = (body.short_name.clone(), body.id_name.clone());
+            (body.lco_name.to_ascii_lowercase(), names)
+        });
         let cars = bodies.iter().filter(|(_, body)| body.flag == CARGO_CAR);
         let cars = cars.filter_map(|(file, body)| {
             let (_, holds) = holds.iter().find(|(name, _)| stem(name) == stem(file))?;
@@ -113,6 +120,7 @@ impl Sides {
         });
         Sides {
             engines: engines.collect(),
+            painted: painted.collect(),
             cars: cars.collect(),
             kinds: kinds.collect(),
         }
@@ -216,6 +224,12 @@ pub enum Face {
     PlateLarge,
     /// The letters that stand out of the start screen's largest buttons.
     Raised,
+    /// The newspaper's name.
+    Masthead,
+    /// Its headline.
+    Headline,
+    /// Its article.
+    Article,
 }
 
 impl Face {
@@ -229,6 +243,9 @@ impl Face {
             Face::PlateSmall => "copp_20",
             Face::PlateLarge => "copp_30",
             Face::Raised => "arial3d_44",
+            Face::Masthead => "algerian_88",
+            Face::Headline => "baskerville_80",
+            Face::Article => "century_50",
         }
     }
 
@@ -237,6 +254,7 @@ impl Face {
         let unit = ((w / 800.0).floor() as i64).max(1);
         match self {
             Face::Large | Face::Raised | Face::PlateLarge => 2 * unit,
+            Face::Masthead | Face::Headline => 2 * unit,
             _ => unit,
         }
     }
@@ -631,6 +649,18 @@ impl Skin {
         Some(text.trim_matches('"').to_string())
     }
 
+    /// The portrait of a character: its bag and its place in it.
+    pub fn portrait(&self, character: u8) -> Option<(&'static str, usize)> {
+        const PORTRAITS: &str = "Portrait.imb";
+        let bag = self
+            .art
+            .as_ref()?
+            .bags
+            .get(&PORTRAITS.to_ascii_lowercase())?;
+        let there = usize::from(character) < bag.images.len();
+        Some((PORTRAITS, if there { usize::from(character) } else { 0 }))
+    }
+
     /// The size of an image on the board, in window pixels.
     pub fn size(&self, board: &Board, bag: &str, index: usize) -> Option<(i64, i64)> {
         let bag = self.art.as_ref()?.bags.get(&bag.to_ascii_lowercase())?;
@@ -709,6 +739,21 @@ impl Skin {
         let bags = self.art.as_ref().map(|art| &art.bags);
         let bag = bags.and_then(|bags| bags.get(&bag.to_ascii_lowercase()));
         bag.is_some_and(|bag| bag.screen_size(place).is_some())
+    }
+
+    /// The original's painting of a locomotive, by its name in the catalogue.
+    pub fn engine_painting(&self, locomotive: &str) -> Option<String> {
+        let art = self.art.as_ref()?;
+        let (short, id) = art.sides.painted.get(&locomotive.to_ascii_lowercase())?;
+        let known = |bag: &String| art.bags.contains_key(&bag.to_ascii_lowercase());
+        let own = [
+            format!("{short}L_NE.imb"),
+            format!("{short}_NE.imb"),
+            format!("{id}_NE.imb"),
+            // As the one that has none of its own.
+            "GenericSteamL_NE.imb".to_string(),
+        ];
+        own.into_iter().find(known)
     }
 
     /// The car that a cargo is loaded into in a year, from the side.
@@ -941,6 +986,7 @@ impl Skin {
 
     /// How wide `words` are, in pixels.
     pub fn width(&self, board: &Board, face: Face, words: &str) -> i64 {
+        let words = &*text::spelled(words);
         match self.font(board, face) {
             Some(font) => words
                 .chars()
@@ -972,6 +1018,7 @@ impl Skin {
         ink: Rgb,
         limit: i64,
     ) {
+        let words = &*text::spelled(words);
         let Some(font) = self.font(board, face) else {
             let dots = face.dots(board.w);
             text::draw(frame, words, x, y + dots, dots, ink, limit);
@@ -997,6 +1044,7 @@ impl Skin {
     /// than `room` pixels. A word wider than a line stands alone on its
     /// own.
     pub fn wrap(&self, board: &Board, face: Face, words: &str, room: i64) -> Vec<String> {
+        let words = &*text::spelled(words);
         let mut lines = Vec::new();
         for paragraph in words.lines() {
             let mut line = String::new();

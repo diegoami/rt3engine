@@ -197,6 +197,13 @@ impl GmpMap {
     }
 }
 
+/// The three year words of a map ([`GmpMap::year_words`]) from its bytes, of whatever version.
+pub fn year_words_of(bytes: &[u8]) -> Option<[u32; 3]> {
+    let word = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    // The file's version, and two words of the record.
+    Some([word(20)?, word(24)?, word(28)?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +241,7 @@ mod tests {
         let map = GmpMap::from_bytes(Path::new("y.gmp"), &d).unwrap();
         assert_eq!(map.year_words(), [1900, 1910, 1905]);
         assert_eq!(map.start_year(), 1905);
+        assert_eq!(year_words_of(&d), Some(map.year_words()));
     }
 
     #[test]

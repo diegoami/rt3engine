@@ -437,6 +437,17 @@ impl Rivals {
         (!nobody).then_some(Rivals { map, version })
     }
 
+    /// Of a map without others, for a company that the player leaves to go on.
+    pub(crate) fn nobody(player_company: u32) -> Rivals {
+        Rivals {
+            map: kit::Rivals {
+                player_company,
+                ..kit::Rivals::default()
+            },
+            version: RIVALS_VERSION,
+        }
+    }
+
     /// Whether they found companies and lay lines.
     pub(crate) fn build(&self) -> bool {
         self.version >= 2
