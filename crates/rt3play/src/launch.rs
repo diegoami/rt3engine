@@ -414,11 +414,13 @@ impl Pair {
         let save = self.checkpoint.with_extension("gms");
         let diary = path_beside(&self.checkpoint);
         let record = whose::path_beside(&self.checkpoint);
+        let fell = crate::fell::path_beside(&self.checkpoint);
         let files = [
             &self.title,
             &self.views,
             &self.beside,
             &record,
+            &fell,
             &self.note,
             &self.checkpoint,
             &self.log,

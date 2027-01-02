@@ -757,7 +757,8 @@ fn the_game_goes_on_where_the_bot_is_brought_down() {
         if when == "more" {
             made.later = vec![made.choices[1].clone()];
         }
-        both.beside = Beside::with(move || Falls(made, when));
+        let notes = rt3play::fell::path_beside(&dir.join("germany-001.json"));
+        both.beside = Beside::with(move || Falls(made, when)).with_notes(Some(notes.clone()));
         both.window.chrome.set_plan(None);
         let digest = both.window.host.session().state_digest();
         for _ in 0..3_000 {
@@ -772,7 +773,30 @@ fn the_game_goes_on_where_the_bot_is_brought_down() {
         }
         assert!(both.beside.has_stopped(), "{when}");
         let said = both.window.chrome.banner().expect("it is said");
-        assert_eq!(said, "The bot has stopped. You play on alone.");
+        let told = "The bot has stopped. You play on alone. What happened is written in \
+                    germany-001.bot-stopped.txt.";
+        assert_eq!(said, told);
+        let written = std::fs::read_to_string(&notes).expect("written");
+        println!("{written}");
+        for words in [
+            "what: brought down by the test",
+            "where: crates/rt3play/tests/window_plan.rs:",
+            "version: rt3engine ",
+            "map: British Isles",
+            "seed: 7",
+            "date: January 1829, tick 0, ",
+        ] {
+            assert!(written.contains(words), "{words}: {written}");
+        }
+        assert!(!written.contains(&*dir.to_string_lossy()));
+        // It can be read at every size.
+        for size in [(640, 480), (1366, 768), (WIDTH, HEIGHT)] {
+            let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+            rt3play::launch::resize(chrome, host, size);
+            shot(&mut both.window, &format!("fell-{}", size.0));
+            let cut = both.window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{size:?}: {cut:?}");
+        }
         assert!(both.window.chrome.plan().is_none(), "{when}");
         // The window lets go of it, as where one says that one plays alone.
         assert_eq!(both.window.chrome.take_who(), Some(Who::Player));
@@ -791,6 +815,72 @@ fn the_game_goes_on_where_the_bot_is_brought_down() {
         let window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
         assert_eq!(window.host.session().state_digest(), digest, "{when}: kept");
         drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The bot looks at a month on its first day, also where a newspaper lay over that day and however
+/// slow the machine is: a game must not go by that. It once did.
+#[test]
+fn a_paper_over_the_first_of_a_month_costs_no_day() {
+    struct Notes(MadeUp, std::sync::Arc<std::sync::Mutex<Vec<u64>>>);
+    impl Partner for Notes {
+        fn go_on(&mut self, session: &Session) -> Turn {
+            self.1.lock().expect("whole").push(session.tick());
+            self.0.go_on(session)
+        }
+        fn nudge(&self, id: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+            self.0.nudge(id, nth, nudges)
+        }
+        fn answer(&mut self, game: &Session, id: &Id, a: Answer) -> Result<Turn, Refused> {
+            self.0.answer(game, id, a)
+        }
+    }
+    // So many milliseconds from one picture to the next, and until the paper is closed.
+    for (pace, reads) in [(5, 10), (40, 400), (700, 9_000)] {
+        let Some((mut both, dir)) = both(&format!("paper-{pace}")) else {
+            return;
+        };
+        let looked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (made, heard) = (MadeUp::of(both.window.host.session()), looked.clone());
+        both.beside = Beside::with(move || Notes(made, heard));
+        both.window.chrome.set_plan(None);
+        both.until("it asks", Both::asks);
+        both.take();
+        both.until("it is done", |both| !both.beside.thinks());
+        both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+        let month = |both: &Both| both.window.host.session().month();
+        for nth in 1..=3 {
+            // The window comes to the first of the month, and the paper lies there before the
+            // bot was asked.
+            let mut count = 0;
+            while month(&both) < nth {
+                both.now += pace;
+                both.window.poll(&pointer(None, false, 0.0, both.now));
+                count += 1;
+                assert!(count < 100_000, "the month comes");
+            }
+            both.window.click_control(Control::News, both.now + 1);
+            assert!(both.window.chrome.news_sheet().is_some());
+            both.poll(Vec::new());
+            assert!(!both.beside.thinks(), "it waits until the paper is read");
+            both.now += reads;
+            both.window.click_control(Control::CloseNews, both.now);
+            // Two pictures of a slow machine: the clock would have days to make up for.
+            for _ in 0..2 {
+                both.now += pace;
+                both.window.poll(&pointer(None, false, 0.0, both.now));
+            }
+            both.poll(Vec::new());
+            both.until("it has looked", |both| !both.beside.thinks());
+        }
+        let looked = looked.lock().expect("whole").clone();
+        assert_eq!(
+            looked[looked.len() - 3..],
+            [30, 60, 90],
+            "at {pace}: {looked:?}"
+        );
+        drop(both);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

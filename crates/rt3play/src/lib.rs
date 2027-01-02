@@ -35,6 +35,7 @@ pub mod clock;
 pub mod drawing;
 pub mod edge;
 pub mod edition;
+pub mod fell;
 pub mod film;
 pub use rt3ctl::goal;
 pub mod host;

@@ -119,6 +119,8 @@ not taken is forgotten. *Save as* keeps the game without the bot; click *Togethe
 
 Should the bot break down, the window says *The bot has stopped. You play on alone.* Your game is kept and goes on. Click **Together** to ask it back.
 
+What happened is written beside the game in `<name>.bot-stopped.txt`: what went wrong and where in the program, the version, the map, the game's number and the day in it. No folders of your computer and nothing about you stand in it. Please send it with a word on what you did: it is what is needed to mend it.
+
 ## If you would rather not wait
 
 `Esc`, *Options*, *Windows that open by themselves*, **While the bot asks, the game: Goes on**. The plan then comes as a small button at the right, and the clock runs. What

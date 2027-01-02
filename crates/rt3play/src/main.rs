@@ -24,6 +24,7 @@ use rt3ctl::player;
 use rt3ctl::whose;
 use rt3play::chrome::Who;
 use rt3play::edge::Edge;
+use rt3play::fell;
 use rt3play::together::Beside;
 use rt3play::{
     apply_to_view,
@@ -1384,7 +1385,8 @@ fn play_in(
     let known = pair.and_then(Pair::beside);
     let mut beside = known.and_then(|known| {
         let kept = Some(known.as_str()).filter(|known| !known.is_empty());
-        Beside::of_the_bot(host.session(), kept).ok()
+        let bot = Beside::of_the_bot(host.session(), kept).ok()?;
+        Some(bot.with_notes(pair.map(|pair| fell::path_beside(&pair.checkpoint))))
     });
     let mut drawn = None;
     let mut sea = 0;
@@ -1444,7 +1446,8 @@ fn play_in(
             Some(Who::Together) if beside.is_none() => {
                 match Beside::of_the_bot(host.session(), None) {
                     Ok(bot) => {
-                        beside = Some(bot);
+                        let notes = pair.map(|pair| fell::path_beside(&pair.checkpoint));
+                        beside = Some(bot.with_notes(notes));
                         if let Some(pair) = pair {
                             pair.keep_beside(Some(""));
                             pair.write_down(&[whose::beside(host.session(), true)], &host);

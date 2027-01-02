@@ -6,6 +6,7 @@
 //! makes up.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 use client_core::Tool;
@@ -19,6 +20,7 @@ use rt3ctl::whose::{self, Whose};
 
 use crate::chrome::{Chrome, Control, List, PlanDo, PlanOption, PlanView};
 use crate::clock::SessionClock;
+use crate::fell;
 use crate::host::money;
 use crate::host::planned::Planned;
 use crate::options::{Asks, Decides};
@@ -279,6 +281,9 @@ pub struct Beside {
     decided: Option<(Asks, [Decides; 7])>,
     /// Its thread is gone.
     stopped: bool,
+    /// What it said as it fell, and the file that this goes into.
+    said: fell::Said,
+    notes: Option<PathBuf>,
     /// The orders of the choice that the player took, until the bot has given them.
     taken: Vec<SessionOrder>,
     /// What goes into the record of the game ([`rt3ctl::whose`]).
@@ -290,7 +295,10 @@ impl Beside {
     pub fn with<P: Partner>(make: impl FnOnce() -> P + Send + 'static) -> Beside {
         let (ask, asked) = channel::<Ask>();
         let (tell, told) = channel();
+        let said = fell::Said::default();
+        let last_words = said.clone();
         std::thread::spawn(move || {
+            fell::listen(last_words);
             let mut partner = make();
             // The proposal whose other choices are looked for while nothing else is to be done.
             let mut more: Option<Id> = None;
@@ -353,6 +361,8 @@ impl Beside {
             levels: P::LEVELS,
             decided: None,
             stopped: false,
+            said,
+            notes: None,
             taken: Vec::new(),
             written: Vec::new(),
         }
@@ -389,6 +399,14 @@ impl Beside {
     /// What is new for the record of the game, once.
     pub fn take_written(&mut self) -> Vec<String> {
         std::mem::take(&mut self.written)
+    }
+
+    /// Where it is written what brought it down, if anything does.
+    pub fn with_notes(self, file: Option<PathBuf>) -> Beside {
+        Beside {
+            notes: file,
+            ..self
+        }
     }
 
     /// Whether it came to an end that nobody asked for.
@@ -445,7 +463,17 @@ impl Beside {
                     if let Err(why) = host.save() {
                         eprintln!("rt3play: {why}");
                     }
-                    chrome.announce_news("The bot has stopped. You play on alone.", now_ms);
+                    let said = self.said.lock().ok().and_then(|mut said| said.take());
+                    let written = self.notes.as_ref().filter(|file| {
+                        let done = fell::write(file, said.as_deref(), host.session());
+                        done.is_ok()
+                    });
+                    let name = written.and_then(|file| file.file_name()?.to_str());
+                    let words = "The bot has stopped. You play on alone.";
+                    let words = name.map_or(words.to_string(), |name| {
+                        format!("{words} What happened is written in {name}.")
+                    });
+                    chrome.announce_news(&words, now_ms);
                     chrome.plays_on_alone();
                 }
                 self.waits = false;

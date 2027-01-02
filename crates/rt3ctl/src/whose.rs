@@ -12,6 +12,11 @@ use serde_json::{json, Value};
 use crate::diary::Diary;
 use crate::player::together::{Answer, Proposal};
 
+/// The version of the bot that plays beside a player, for what is written about it.
+pub fn bot_version() -> u32 {
+    crate::player::BOT_VERSION
+}
+
 /// Who gave an order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
