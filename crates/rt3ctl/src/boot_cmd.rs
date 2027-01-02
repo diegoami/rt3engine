@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use engine::carriage::{Extras, Opening, SavedTowns, Wanted};
 use engine::company::{CompanyRules, CompetitorPolicy};
 use engine::exact::Angles;
+use engine::freight::TOWNS_NAMED_VERSION;
 use engine::industry::IndustryRules;
 use engine::level::Level;
 use engine::movement::Path;
@@ -528,7 +529,9 @@ pub(crate) fn import_session(
         .map(|(_, kind)| kind.clone())
         .collect();
     let world = world::from_save(save, cargo);
-    let places = map_places(bytes).ok_or_else(|| fail("the saved city markers do not read"))?;
+    let names = Names::by(Some(towns));
+    let places =
+        map_places(bytes, names).ok_or_else(|| fail("the saved city markers do not read"))?;
     let site = engine::site::site_of(angles, bytes, &source.extents())
         .ok_or_else(|| fail("the saved building markers do not read"))?;
     let freight = Opening::from_saved_cells(
@@ -590,7 +593,7 @@ pub(crate) fn import_session(
         .transpose()?;
     let scenario = judged
         .map(|version| {
-            let rules = map_rules(bytes, version, None)
+            let rules = map_rules(bytes, version, None, names)
                 .ok_or_else(|| fail("the saved events do not read"))?;
             let before = rt3_kit::events::progress::read(bytes)
                 .ok_or_else(|| fail("what the saved events have done does not read"))?;
@@ -670,7 +673,7 @@ pub(crate) fn import_session(
         .and_then(|session| match state >= SHARED_SINCE {
             true => session
                 .with_shared_track()?
-                .with_city_bonus(city_offers(bytes)?)?
+                .with_city_bonus(city_offers(bytes, names)?)?
                 .with_weather(saved_spell(bytes)),
             false => Some(session),
         })
@@ -942,11 +945,12 @@ pub(crate) fn start_map_session(
     world.cargo = (source.cargo()).map_err(|error| StartFailure::Other(error.to_string()))?;
     let map = rt3_kit::map::GmpMap::from_bytes_by(source.rules(), &file, bytes)
         .map_err(|error| StartFailure::Other(format!("{name}: {}", error.detail())))?;
+    let names = Names::by(towns);
     let scenario = match rules {
         None => None,
         Some(version) => {
             let title = corrected.then_some(&*title);
-            Some(map_rules(bytes, version, title).ok_or_else(|| {
+            Some(map_rules(bytes, version, title, names).ok_or_else(|| {
                 StartFailure::Other(format!("{name}: the map has no rules that read"))
             })?)
         }
@@ -968,7 +972,7 @@ pub(crate) fn start_map_session(
     let site = engine::site::site_of(angles, bytes, &source.extents()).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's building markers do not read"))
     })?;
-    let places = map_places(bytes).ok_or_else(|| {
+    let places = map_places(bytes, names).ok_or_else(|| {
         StartFailure::Other(format!("{name}: the map's city markers do not read"))
     })?;
     let by_table = bridges.is_some_and(|version| version >= engine::bridge::TABLE_VERSION);
@@ -1190,7 +1194,7 @@ pub(crate) fn start_map_session(
             false => Some(session),
         })
         .and_then(|session| match city_bonus {
-            true => session.with_city_bonus(city_offers(bytes)?),
+            true => session.with_city_bonus(city_offers(bytes, names)?),
             false => Some(session),
         })
         .and_then(|session| match weather {
@@ -1474,8 +1478,8 @@ impl engine::standing::Catalogue for RailwayCatalogue {
 /// collection with its marker's position, except the 24 region markers
 /// (the first 24 records, all at column 4 of the map in every shipped
 /// version-9701 map; `docs/evidence/m10-scenario-start-v1.md`).
-fn map_places(bytes: &[u8]) -> Option<Vec<engine::session::Place>> {
-    let places = placed_cities(bytes)?.into_iter();
+fn map_places(bytes: &[u8], names: Names) -> Option<Vec<engine::session::Place>> {
+    let places = placed_cities(bytes, names)?.into_iter();
     Some(places.map(|(place, _)| place).collect())
 }
 
@@ -1492,9 +1496,9 @@ fn saved_spell(bytes: &[u8]) -> Option<engine::weather::Spell> {
 }
 
 /// What cities offer to who connects them as a map or a save begins, and which have paid.
-fn city_offers(bytes: &[u8]) -> Option<engine::session::CityOffers> {
+fn city_offers(bytes: &[u8], names: Names) -> Option<engine::session::CityOffers> {
     let mut offers = engine::session::CityOffers::default();
-    for (city, (_, record)) in placed_cities(bytes)?.iter().enumerate() {
+    for (city, (_, record)) in placed_cities(bytes, names)?.iter().enumerate() {
         let (sum, paid) = record.connection_bonus()?;
         if sum > 0 {
             offers.open.push((city, i64::from(sum)));
@@ -1506,9 +1510,45 @@ fn city_offers(bytes: &[u8]) -> Option<engine::session::CityOffers> {
     Some(offers)
 }
 
+/// How the names of a map's towns are read.
+#[derive(Debug, Clone, Copy)]
+enum Names {
+    AsTheyAre,
+    /// As in games from before #780, whose state has the name without the letter.
+    WithoutLetters,
+}
+
+impl Names {
+    /// By the rules for towns of a game.
+    fn by(towns: Option<u32>) -> Names {
+        match towns {
+            Some(version) if version >= TOWNS_NAMED_VERSION => Names::AsTheyAre,
+            _ => Names::WithoutLetters,
+        }
+    }
+
+    fn of(self, record: &rt3_kit::cities::CityRecord) -> Option<String> {
+        match self {
+            Names::AsTheyAre => record.label(),
+            Names::WithoutLetters => record.label_without_letters(),
+        }
+    }
+}
+
+/// The rules for towns that a new game of a map, or of a save, goes by.
+pub(crate) fn towns_version(bytes: &[u8]) -> u32 {
+    let cities = rt3_kit::cities::read(bytes).map_or(Vec::new(), |cities| cities.records);
+    let beyond = |name: String| !name.is_ascii();
+    match cities.iter().filter_map(|one| one.label()).any(beyond) {
+        true => TOWNS_NAMED_VERSION,
+        false => engine::freight::TOWNS_VERSION,
+    }
+}
+
 /// The cities that stand on the map, with their records.
 fn placed_cities(
     bytes: &[u8],
+    names: Names,
 ) -> Option<Vec<(engine::session::Place, rt3_kit::cities::CityRecord)>> {
     let collection = rt3_kit::cities::read(bytes)?;
     let markers = rt3_kit::cities::read_markers(bytes, &collection)?;
@@ -1519,8 +1559,7 @@ fn placed_cities(
             .zip(&markers)
             .filter(|(_, marker)| marker.position[0] / 92.0 != 4.0)
             .filter_map(|(record, marker)| {
-                let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
-                let name = String::from_utf8_lossy(label).into_owned();
+                let name = names.of(record)?;
                 let place = engine::session::Place {
                     name,
                     at: [f64::from(marker.position[0]), f64::from(marker.position[2])],
@@ -1534,7 +1573,13 @@ fn placed_cities(
 /// Whether a new game of a map is judged by the map's own rules: they read and
 /// give a medal.
 pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
-    map_rules(bytes, engine::session::RULES_VERSION, None).is_some_and(|scenario| {
+    map_rules(
+        bytes,
+        engine::session::RULES_VERSION,
+        None,
+        Names::AsTheyAre,
+    )
+    .is_some_and(|scenario| {
         scenario
             .rules
             .verdicts()
@@ -1547,13 +1592,18 @@ pub(crate) fn has_own_rules(bytes: &[u8]) -> bool {
 /// its older games are judged by. It has its own rules since the owner's decision
 /// of 2026-12-23, and keeps its fares and its one train.
 pub(crate) fn is_first_scenario(bytes: &[u8]) -> bool {
-    let places = map_places(bytes).unwrap_or_default();
+    let places = map_places(bytes, Names::AsTheyAre).unwrap_or_default();
     map_objective(bytes, &places).is_some()
 }
 
 /// The version of the facts that a new game of a map is judged by.
 pub(crate) fn rules_version(bytes: &[u8]) -> u32 {
-    let rules = map_rules(bytes, engine::session::RULES_VERSION, None);
+    let rules = map_rules(
+        bytes,
+        engine::session::RULES_VERSION,
+        None,
+        Names::AsTheyAre,
+    );
     rules.map_or(engine::session::RULES_VERSION, |scenario| {
         engine::session::rules_for(&scenario.rules)
     })
@@ -1566,6 +1616,7 @@ fn map_rules(
     bytes: &[u8],
     version: u32,
     corrected: Option<&str>,
+    names: Names,
 ) -> Option<engine::session::ScenarioRules> {
     let mut scenario = rt3_kit::events::read_scenario(bytes)?;
     if let Some(name) = corrected {
@@ -1576,8 +1627,7 @@ fn map_rules(
         .records
         .iter()
         .filter_map(|record| {
-            let label = record.label_bytes()?.split(|byte| *byte == 0).next()?;
-            let name = String::from_utf8_lossy(label).into_owned();
+            let name = names.of(record)?;
             (!name.is_empty()).then_some((record.slot as i32, name))
         })
         .collect();

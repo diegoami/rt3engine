@@ -44,7 +44,7 @@ use serde_json::{json, Map, Value};
 
 use crate::boot_cmd::{
     has_own_rules, import_session, is_first_scenario, parse_named, rules_version,
-    start_map_session, start_session, state_of, BootInputs, MapGame, StartFailure,
+    start_map_session, start_session, state_of, towns_version, BootInputs, MapGame, StartFailure,
 };
 use crate::durable::{
     lock_pair_no_follow, lock_path, pair_command, parent_directory, publish_new,
@@ -1330,7 +1330,7 @@ impl ImportedRules {
             state: STATE_VERSION,
             trains: engine::session::TRAINS_VERSION,
             events: engine::effects::EVENTS_VERSION,
-            towns: engine::freight::TOWNS_VERSION,
+            towns: towns_version(bytes),
             money: engine::money::MONEY_VERSION,
             rivals: engine::rivals::RIVALS_VERSION,
             bridges: engine::bridge::BRIDGES_VERSION,
@@ -1973,7 +1973,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 state: state.unwrap_or(first.state),
                 trains: named("trains", engine::session::TRAINS_VERSION, first.trains)?,
                 events: named("events", engine::effects::EVENTS_VERSION, first.events)?,
-                towns: named("towns", engine::freight::TOWNS_VERSION, first.towns)?,
+                towns: named("towns", engine::freight::TOWNS_NAMED_VERSION, first.towns)?,
                 money: named("money", engine::money::MONEY_VERSION, first.money)?,
                 rivals: named("rivals", engine::rivals::LATEST_VERSION, first.rivals)?,
                 bridges: named("bridges", engine::bridge::BRIDGES_VERSION, first.bridges)?,
@@ -2140,7 +2140,7 @@ fn parse_checkpoint(bytes: &[u8], path: &Path) -> Result<Checkpoint, Refusal> {
                 .is_some(),
                 rivals,
                 computer_players,
-                towns: versioned("towns", u64::from(engine::freight::TOWNS_VERSION))?,
+                towns: versioned("towns", u64::from(engine::freight::TOWNS_NAMED_VERSION))?,
                 opening,
                 opening_number,
                 community,
@@ -4325,7 +4325,7 @@ fn new_map_game(
             // A sandbox has no companies with money.
             rivals,
             computer_players,
-            towns: whole.then_some(engine::freight::TOWNS_VERSION),
+            towns: whole.then(|| towns_version(&bytes)),
             opening: whole.then_some(engine::freight::OPENING_VERSION),
             opening_number: opening,
             community: None,
@@ -4598,9 +4598,16 @@ pub fn new_map_session_but_for(
         shared_track,
         city_bonus,
         weather,
+        towns,
         ..
     } = &mut recorded.source
     {
+        if rule == "town_names" {
+            // As a map without such a name has it, and as all had it before.
+            *towns = Some(engine::freight::TOWNS_VERSION);
+            return boot(&recorded, Some(Source::plain(root.to_path_buf())))
+                .map_err(|refusal| refusal.to_string());
+        }
         *match rule {
             "shared_track" => shared_track,
             "city_bonus" => city_bonus,
