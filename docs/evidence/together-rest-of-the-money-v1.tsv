@@ -1,0 +1,37 @@
+way	map	seed	ended with	questions	months	state
+everything	Argentina Opens Up	467	pending	10	145	bd0941ed11c913fe00322e32c5aaa9b6c613cb6f6d738ce628dd4b79684cbe4a
+everything	Argentina Opens Up	468	gold in June 1904	369	295	96ebfa69c5fe6e34fec6bcab3ce5e838b8ad65bdd7864698880681640dc4ef4a
+everything	British Isles	467	gold in December 1845	241	205	e4bcde3732bc44f4fa79710febcd37d4d348c87f82b9ebb2457697fdbba7ce0e
+everything	British Isles	468	gold in December 1853	310	301	5aa3d32ba7e7c399ee8b9aeacb31fd5fd4a50c93708609656bc2bf0364c47131
+everything	Ireland	467	gold in December 1890	237	313	e90d843ca0f4f32227b4a65d03ad763659ba4b1e4df7d8d080e86bf49ccdb1f0
+everything	Ireland	468	gold in December 1890	347	313	0dd4e0713cf083f9a59592b2ed7d04e5f40cab63983a3bbc050c016b455cffaa
+everything	South East USA	467	lost in January 1850	56	181	a4b10d5b858d4143755bca66bc0e677bc5adde1e069617e13bc6e3f20ce34038
+everything	South East USA	468	lost in January 1850	44	181	391ee1f62a69a6f3d1e445fee9d68ae04a1456d18c21ec622bd03d79799e393b
+everything	Texas Tea	467	gold in February 1917	471	351	52b68967194a9bce0f3cf1e3269655853f9567c519cc070b648388e5be29d1af
+everything	Texas Tea	468	gold in September 1916	402	346	8575bf1d65c4fd4beb50340ecb92c99361b43717dfaaa6884d687b4302ac699a
+everything	Third Republic	467	gold in February 1890	125	231	be069ca804e0f0b0b994ce5bab570b3ed09419dcea9647c3d8d6392ff59e6b9f
+everything	Third Republic	468	gold in October 1890	181	239	deb2de19f3fe8f777492c54b65059b1fadc23e849cad51745e33997b4d0ef128
+large, the rest is asked	Argentina Opens Up	467	bronze in December 1909	48	361	f060d7ca4d0f02caa2a4928033a5ec81cecb1ec6295733b11e7c18bc9f515c07
+large, the rest is asked	Argentina Opens Up	468	gold in November 1909	116	360	eca2f009d26b3a2d762c341b75f8318b3af396212416768d6240909a715b3212
+large, the rest is asked	British Isles	467	gold in December 1852	81	289	c7d1211e8572c75601752186467bf1ae0a33f7e6d7d6e0da41973a6ca46d0a36
+large, the rest is asked	British Isles	468	gold in December 1853	82	301	2417643b92094f295d19a9a1763d2458d279035cf0a81e58d2940109b2eba38c
+large, the rest is asked	Ireland	467	gold in December 1890	72	313	bc1594faf3143cf62d3d42f2cd48583bed2f94994055cfced223cbf1fc18a3fe
+large, the rest is asked	Ireland	468	gold in December 1890	90	313	212f9d6e936ced53c6f713b58fd912330d152f9f77c5abd0ca9440284fea00c3
+large, the rest is asked	South East USA	467	lost in January 1850	30	181	ad7cd29c49df9ac154fd5af36e725f0c761b63b03664245427c1973daa69c04c
+large, the rest is asked	South East USA	468	silver in January 1850	18	181	82d4f3bb52076498feb409b36c82a3f1a001683c3af3fa49853cb37d881740fe
+large, the rest is asked	Texas Tea	467	gold in June 1915	108	331	3ed41c0b7e0bc3ebf192b3589689b3658ee5189269a9135bf60b447d9d1765c3
+large, the rest is asked	Texas Tea	468	gold in September 1915	115	334	fcbc4e2f8f5615c753b3127f3a4b8e84023e06f0cb52dfc8cbd9ebe0117b0f3d
+large, the rest is asked	Third Republic	467	gold in December 1888	72	217	8f4e56a5cb90f82abcad8d6d6c0c68cf2cbc07d890ad175b6568149967bdce70
+large, the rest is asked	Third Republic	468	gold in February 1887	64	195	861046b4bbd42d9950e52567b203bdeaa0e881009fa3c8f511cff7d92cb5dae8
+large, the rest lies	Argentina Opens Up	467	gold in July 1908	110	344	3c02baac505845c524bed92784fbcdddc57ffbe399f478d878c24a7cb9cb671b
+large, the rest lies	Argentina Opens Up	468	silver in December 1909	107	361	ff14d82a5ed717bcb27fb6ed685bd506ffaa9909cfa7d59667d335bb900c8ed8
+large, the rest lies	British Isles	467	gold in December 1850	70	265	cadb522f67b7b5bf6d6b87bad79533ab369d4e75468abff096da424e33e3e40b
+large, the rest lies	British Isles	468	gold in December 1852	68	289	60feda65e518d0a335578bc8c55f2e1d911a983bb42bc6b2468d4e8fe0d63baa
+large, the rest lies	Ireland	467	gold in December 1890	70	313	1dce5fe841872f98216aacc0bc305b0e15a95f6e9aea158c728ae180a3315fdc
+large, the rest lies	Ireland	468	gold in December 1890	103	313	e087fbf16505fe0d0aeab40eaad8e8a8643a0cd5d4cbc202919f492ad14ca432
+large, the rest lies	South East USA	467	silver in January 1850	32	181	cd96bbeffada35bcf3b53cfc8071bcce249f7b2f7b3d5c03e634c3372a8861ba
+large, the rest lies	South East USA	468	silver in January 1850	18	181	82d4f3bb52076498feb409b36c82a3f1a001683c3af3fa49853cb37d881740fe
+large, the rest lies	Texas Tea	467	gold in December 1916	87	349	49205beb20735630150bb8615e92e98d26fc7ef0f67da69e43cfbdc8493a936a
+large, the rest lies	Texas Tea	468	gold in May 1914	112	318	1f385299de1e5bc03a3f991824751e5451bf4e5679eae148688d60f4a3906e55
+large, the rest lies	Third Republic	467	gold in December 1886	70	193	7c88f37dc53fd613f32b4ccd45b827a475d447e05b520d57132e3ad8d1b53ba2
+large, the rest lies	Third Republic	468	gold in October 1886	66	191	a5d8e2ed3d49dec2129e8a6e74f18008cfab19ad2b96ad33ab03d5cab808462f

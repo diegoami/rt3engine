@@ -50,3 +50,17 @@ Lines, further trains, stations at industry and industry stand beside each other
 5. Somebody who takes, changes, refuses and waits as dice fall, and gives orders of their own in between, never brings an order that the game refuses, nor a copy that is another game.
 
 Games were played before, to build it, with seeds 441 to 464, and some forty with seed 465 on states that were changed afterwards, by what was asked for and not by what they showed: those games are played anew.
+
+## Does it cost that the rest of a month's money lies?
+
+A game won together with the large things ended with a silver where the one with *everything* had a gold, and it was thought that the rest of the month's money, after another choice than the bot's, was missing. **Measured before it was decided** (2027-01-02): six maps, seeds 467 and 468, somebody who takes another choice in every fifth question, if there is one beside *wait* ([table](together-rest-of-the-money-v1.tsv)).
+
+| 12 games each | Points | Questions a year |
+| --- | ---: | ---: |
+| everything | 27 | 10.8 |
+| the large things, and the rest lies until the next month | **33** | 3.3 |
+| the large things, and the rest is asked about in the same month | 30 | 3.2 |
+
+**No sign that it costs,** so it stays as it is: nothing is spent beyond what was chosen. Twelve games prove no order of the three. And who is asked more often takes another choice more often too, one in five: that, and not how much is asked, can be what *everything* lacks here.
+
+**What did come of that game:** the best line and the best industry beside the bot's own choice may use what is put by for the medal now, as the bot itself may, and say so. Until then there was often none.

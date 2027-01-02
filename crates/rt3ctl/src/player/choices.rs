@@ -107,7 +107,7 @@ impl Player {
     /// Every new line that the money does for, or every industry, whether the bot would think it worth
     /// its price or not.
     pub(super) fn any_of(&self, kind: Kind, month: &Month) -> Vec<Weighed> {
-        let most = self.spare() - month.saving;
+        let most = self.spare();
         if kind == Kind::ALine {
             let plans = self.plans(most, None, None).into_iter();
             let plans = plans.filter(|plan| !plan.joined && plan.net.is_finite());

@@ -6,6 +6,8 @@
 //!   along MAP SEED dice     the same, and every question is asked again as if all dice that have
 //!                           not fallen yet fell otherwise: it has to be the same word for word,
 //!                           and so has what a change would make of it
+//!   along MAP SEED fifth    takes the first choice, and in every fifth question another one, if
+//!                           there is another than to wait
 //!   along MAP SEED person   takes, changes, refuses and waits as the numbers fall, and gives
 //!                           orders of its own in between
 //!
@@ -183,7 +185,7 @@ fn act(game: &mut Session, dice: &mut Dice) -> bool {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [map, seed, how] = args.as_slice() else {
-        eprintln!("along MAP SEED first|kept|dice|person");
+        eprintln!("along MAP SEED first|kept|dice|fifth|person");
         std::process::exit(2);
     };
     let root = std::env::var_os("RT3_HOME").expect("begin with . .cache/env.sh");
@@ -281,6 +283,13 @@ fn main() {
             }
             let answer = match person {
                 true => answer(&bot, &asked, &mut dice, &mut told),
+                false if how == "fifth" && told.waits.len().is_multiple_of(5) => {
+                    // The bot's own stands first, and to wait second.
+                    match asked.choices.len() {
+                        0..=2 => Answer::Take(0),
+                        more => Answer::Take(2 + dice.below(more - 2)),
+                    }
+                }
                 false => Answer::Take(0),
             };
             let since = Instant::now();
@@ -339,7 +348,7 @@ fn main() {
         "{}",
         json!({
             "map": map, "seed": seed, "how": how, "state": digest,
-            "outcome": game.outcome().describe(), "months": told.months,
+            "outcome": game.outcome().describe(), "worth": game.net_worth(), "months": told.months,
             "months_asked": told.months_asked, "asked": asked, "kinds": told.kinds,
             "answers": told.answers, "nudges": told.nudges, "own": own,
             "wait_median": at(0.5), "wait_nine_of_ten": at(0.9), "wait_longest": at(1.0),
