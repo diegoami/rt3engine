@@ -309,3 +309,36 @@ fn a_call_is_found_over_a_line_end_and_not_in_a_comment() {
     assert_eq!(Vec::from_iter(calls), ["goods"]);
     assert_eq!(Vec::from_iter(handed), ["look"]);
 }
+
+/// A game goes by its own dice: what makes them fall otherwise is called by checks alone.
+#[test]
+fn nothing_plays_with_other_dice() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let all = std::fs::read_dir(crates).expect("the crates");
+    let mut folders: Vec<PathBuf> = all
+        .map(|one| one.expect("a crate").path().join("src"))
+        .collect();
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        let Ok(files) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for one in files {
+            let path = one.expect("a file").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                let code = code(&std::fs::read_to_string(&path).expect("a source"));
+                // Tests stand at the end of a file.
+                let played = code.split("#[cfg(test)]").next().unwrap_or_default();
+                if places(played, "with_other_dice").next().is_some() {
+                    let name = path.file_name().expect("its name").to_string_lossy();
+                    found.push(name.into_owned());
+                }
+            }
+        }
+    }
+    found.sort();
+    // Where it is made, and where it is handed out.
+    assert_eq!(found, ["lib.rs", "rng.rs"]);
+}
