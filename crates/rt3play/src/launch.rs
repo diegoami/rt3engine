@@ -1658,7 +1658,6 @@ impl Launcher {
         launcher.search = search;
         launcher.change(profile, boxes);
         launcher.offer_the_last();
-        launcher.reset_computer_players();
         // A save that was given is looked into at once.
         if launcher.search.save.is_some() && launcher.root.is_ok() {
             launcher.of_the_original = true;
@@ -1761,6 +1760,7 @@ impl Launcher {
             offers().position(|one| one.map == played)
         });
         self.offer = at.unwrap_or(0);
+        self.reset_computer_players();
     }
 
     /// Optional players are chosen for the current map and installation.
