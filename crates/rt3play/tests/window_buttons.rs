@@ -167,6 +167,38 @@ fn every_word_has_room_in_the_originals_letters() {
     }
 }
 
+/// The line of the medals tells to its end, which is the year in which the game is lost, in
+/// every window: a mend of it was once guarded by nothing (#779).
+#[test]
+fn the_line_of_the_medals_is_told_to_its_end() {
+    let dir = std::env::temp_dir().join(format!("rt3play-medals-{}", std::process::id()));
+    for map in ["Mississippi Valley", "France", "War Effort"] {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let Some(mut window) = Installed::open_map(&dir, map, SIZES[0], true) else {
+            eprintln!("RT3_HOME unset; skipping the line of the medals");
+            return;
+        };
+        window.click_control(Control::Start, 10);
+        window.read_on(60);
+        for (nth, size) in SIZES
+            .into_iter()
+            .chain([(720, 480), (1000, 1000)])
+            .enumerate()
+        {
+            rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+            settle(&mut window, 1_000 + 100 * nth as u64);
+            let world = window.host.frame().expect("drawable");
+            let state = window.host.chrome_state(window.clock.paused());
+            assert!(state.lost.is_some(), "{map} can be lost");
+            window.chrome.compose(&world, &state);
+            let cut = window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{map} at {size:?}: cut off: {cut:?}");
+        }
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// A new game has no track to hang a wire over: the button says so.
 #[test]
 fn a_wire_over_all_track_is_refused_where_there_is_none() {
