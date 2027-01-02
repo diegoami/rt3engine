@@ -1129,9 +1129,10 @@ impl Together {
             next: pot.own.next,
             orders: std::mem::take(&mut pot.own.orders),
         };
-        let title = match pot.main.is_some() {
-            true => "Where to put this month's money",
-            false => Step::Borrow.title(),
+        let only_a_loan = pot.main.is_none() && first.orders.iter().all(is_a_loan);
+        let title = match only_a_loan {
+            true => Step::Borrow.title(),
+            false => "Where to put this month's money",
         };
         self.open_with(
             Step::Borrow,
@@ -1238,7 +1239,7 @@ impl Together {
             self.bot.beside.said.insert(event, nth);
             let step = self.step.expect("a question is of a step");
             // What was taken can be had still: nothing but the answer is another.
-            let in_one = step == Step::Borrow && waited.pot.is_some();
+            let in_one = waited.pot.is_some();
             waited.own = Some(match in_one {
                 true => {
                     let mut pot = self.try_pot();
@@ -1280,7 +1281,8 @@ impl Together {
             Answer::Take(nth) | Answer::Changed(nth, _) => match waits(*nth) {
                 None => return Err((Box::new(open), Refused::NoSuchChoice)),
                 Some(true) => {
-                    self.let_wait(step, &open.proposal.choices[0]);
+                    let of = open.pot.as_ref().map_or(step, |_| Step::Borrow);
+                    self.let_wait(of, &open.proposal.choices[0]);
                     match open.pot.is_some() {
                         true => self.pass_over_the_pot(),
                         false => self.step = self.bot.pass_over(step, &mut self.month, false),
@@ -1316,12 +1318,14 @@ impl Together {
             self.ask_the_map(event, Some((Box::new(open), answer)));
             return Ok(());
         }
+        let of = open.pot.as_ref().map_or(step, |_| Step::Borrow);
         self.waited
-            .remove(&what_waits(step, &open.proposal.choices[0]));
+            .remove(&what_waits(of, &open.proposal.choices[0]));
         let (other, in_one) = (tried.is_some(), open.pot.is_some());
         self.take(tried.or(open.own).expect("the step was tried"));
         if other && in_one {
-            // No more of the month's money than what was shown.
+            // No more of the month's money than what was shown. To ask about the rest won no more
+            // medals (`docs/evidence/together-v1.md`).
             self.pass_over_the_pot();
         }
         Ok(())
@@ -1440,8 +1444,13 @@ impl Rest {
         while let Some(kind) = OTHERS.get(self.next).copied() {
             self.next += 1;
             let there: Vec<&Deed> = open.deeds.iter().skip(1).flatten().collect();
-            if let Some(found) = self.find_one(kind, scene, &there) {
-                self.known.insert(found.1.what());
+            let Some(found) = self.find_one(kind, scene, &there) else {
+                continue;
+            };
+            self.known.insert(found.1.what());
+            // Two farms by the same town are told by the same name, and are no two choices.
+            let choices = &open.proposal.choices;
+            if !choices.iter().any(|one| one.name == found.2.name) {
                 return Some(found);
             }
         }
@@ -1491,7 +1500,8 @@ impl Rest {
             _ => return None,
         };
         if matches!(kind, Kind::ALine | Kind::AnIndustry) {
-            let most = scene.bot.spare() - scene.month.saving;
+            // Also of what is put by for the medal: then it is said.
+            let most = scene.bot.spare();
             let any = scene.bot.any_of(kind, scene.month);
             // A way is often longer than it looked: then one that costs far less is tried too.
             let mut one = [1.0, LESS].into_iter().find_map(|part| {
@@ -1500,6 +1510,9 @@ impl Rest {
                 best_of(scene, kind, all.collect(), &mut self.known, |_| true)
             })?;
             one.2.why = beside(kind, &one.2, &self.first);
+            if one.2.price > most - scene.month.saving {
+                one.2.why += " It takes some of what is put by for the medal.";
+            }
             return Some(one);
         }
         let all: Vec<(Deed, f64)> = all.into_iter().filter(|one| fits(&one.0)).collect();
