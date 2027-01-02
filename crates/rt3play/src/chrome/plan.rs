@@ -740,7 +740,8 @@ impl Chrome {
             let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
             let cut = !asks && self.name_is_cut(one, row) && one.lines.is_empty();
             // What goes on in a second line stands in from the first.
-            let first = "Click an answer, and what there is to know of it stands here.".to_string();
+            let first =
+                "Click the answer that you want to give. The bot has no advice here.".to_string();
             let unread = PlanOption {
                 lead: first,
                 ..PlanOption::default()
