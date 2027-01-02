@@ -44,7 +44,7 @@ run_one() {
   # The program's own window wants a display; without one these tests skip themselves.
   local display=()
   if [[ "$name" = launcher || "$name" = display ]] && [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
-    display=(xvfb-run -a)
+    display=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
   fi
   # As cargo runs it: in its package's folder.
   (cd "$dir" && CARGO_MANIFEST_DIR="$dir" "${display[@]}" "$program" --test-threads=2 --show-output >"$OUT/logs/$id.log" 2>&1)
