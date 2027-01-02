@@ -298,8 +298,12 @@ pub struct Turn {
     pub orders: Vec<SessionOrder>,
     /// What the bot did by itself, in the areas where nobody is asked: a line for each.
     pub did: Vec<String>,
-    /// `None`: the bot has nothing more to say this month, and the clock can run.
+    /// What is asked now.
     pub proposal: Option<Proposal>,
+    /// The bot has not thought to the end of this month yet: after an answer its orders come at
+    /// once, and [`Together::go_on`] on the same day brings what comes next. Where this is not so
+    /// and nothing is asked, the clock can run.
+    pub goes_on: bool,
 }
 
 /// What a bot knows of the person beside it. Empty for one that plays alone.
@@ -691,7 +695,9 @@ impl Together {
         proposal
     }
 
-    /// Answers the question that is open, and goes on to the next.
+    /// Answers the question that is open. What was taken comes at once; for the next question
+    /// [`Together::go_on`] is called on the same day, where [`Turn::goes_on`] says so. Who lets the
+    /// clock run instead does without the rest of this month.
     pub fn answer(&mut self, game: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused> {
         self.open_for(id)?;
         self.follow(game);
@@ -704,7 +710,11 @@ impl Together {
             self.open = Some(*open);
             return Err(why);
         }
-        Ok(self.think())
+        if self.open.is_none() {
+            // Where the month turned and the map asked at once, it begins only now.
+            self.run_to(self.bot.session.tick());
+        }
+        Ok(self.turn())
     }
 
     fn open_for(&self, id: &Id) -> Result<&Open, Refused> {
@@ -855,6 +865,11 @@ impl Together {
             }
             self.work_on(step);
         }
+        self.turn()
+    }
+
+    /// What was ordered since the last time, and what is asked.
+    fn turn(&mut self) -> Turn {
         let orders = self.bot.session.orders();
         let orders = orders[self.given..].iter().map(|one| one.order.clone());
         let orders: Vec<SessionOrder> = orders.collect();
@@ -863,6 +878,8 @@ impl Together {
             orders,
             did: std::mem::take(&mut self.did),
             proposal: self.open.as_ref().map(|open| open.proposal.clone()),
+            goes_on: self.open.is_none()
+                && (self.step.is_some() || self.bot.session.asked().is_some()),
         }
     }
 
@@ -1985,7 +2002,11 @@ mod tests {
 
         fn say(&mut self, asked: &Proposal, answer: Answer) -> Option<Proposal> {
             let turn = self.bot.answer(&self.session, &asked.id, answer).unwrap();
-            self.give(turn)
+            let goes_on = turn.goes_on;
+            match self.give(turn) {
+                None if goes_on => self.go_on(),
+                next => next,
+            }
         }
 
         /// To the next day on which the bot goes on.
@@ -2247,19 +2268,31 @@ mod tests {
             (&again.no, &again.no_steps),
             (&game.bot.no, &game.bot.no_steps)
         );
-        // And from there on both play the same.
-        let mut one = game.bot.answer(&game.session, &next.id, Answer::Take(0));
-        let mut two = again.answer(&game.session, &next.id, Answer::Take(0));
+        // And from there on both play the same; also where the game is closed between an answer and
+        // what comes after it.
+        let mut asked = Some(next);
+        let mut between = 0;
         for _ in 0..20 {
-            assert_eq!(one, two);
-            let Ok(turn) = one else { break };
-            for order in turn.orders {
-                game.session.apply(order).unwrap();
+            let Some(one) = asked else { break };
+            let mine = game.bot.answer(&game.session, &one.id, Answer::Take(0));
+            let mine = mine.unwrap();
+            let theirs = again.answer(&game.session, &one.id, Answer::Take(0));
+            assert_eq!(Ok(&mine), theirs.as_ref());
+            assert!(!mine.orders.is_empty(), "what was taken comes at once");
+            let goes_on = mine.goes_on;
+            asked = game.give(mine);
+            if goes_on {
+                assert_eq!(asked, None);
+                let kept = serde_json::from_str(&again.keep().to_string()).unwrap();
+                again = Together::again(&game.session, &kept).unwrap();
+                let turn = again.go_on(&game.session);
+                let theirs = turn.proposal.map(|one| again.whole(one));
+                asked = game.go_on();
+                assert_eq!(asked, theirs);
+                between += 1;
             }
-            let Some(asked) = turn.proposal else { break };
-            one = game.bot.answer(&game.session, &asked.id, Answer::Take(0));
-            two = again.answer(&game.session, &asked.id, Answer::Take(0));
         }
+        assert!(between > 0);
         let mut other: serde_json::Value = kept;
         other["together"] = serde_json::json!(0);
         assert!(Together::again(&game.session, &other).is_none());
@@ -2491,7 +2524,13 @@ mod tests {
                     let turn = game.bot.answer(&game.session, &one.id, Answer::Take(0));
                     let turn = turn.unwrap();
                     did += turn.did.len();
+                    let goes_on = turn.goes_on;
                     next = game.give(turn);
+                    if goes_on {
+                        let turn = game.bot.go_on(&game.session);
+                        did += turn.did.len();
+                        next = game.give(turn);
+                    }
                 }
                 game.run_on();
             }
@@ -2650,5 +2689,49 @@ mod tests {
             game.run_on();
         }
         assert!(served > 0);
+    }
+
+    /// Where the map asks as the month turns, the month's work comes after the answer and is not
+    /// lost: the game stays the bot's own.
+    #[test]
+    fn a_month_that_begins_with_a_question_is_worked_on() {
+        let Some(mut game) = begun("Texas Tea", 465) else {
+            return;
+        };
+        game.bot.asks(Asks::LargeThings);
+        let start = game.session.clone();
+        let whole = u64::from(game.session.rules().ticks_per_month);
+        let mut met = false;
+        let mut months = 0;
+        while !met && months < 360 {
+            let mut next = game.go_on();
+            while let Some(one) = next {
+                let clock = one.area == Area::MapQuestion && game.session.asked().is_some();
+                let turns = clock && game.session.tick().is_multiple_of(whole);
+                let turn = game.bot.answer(&game.session, &one.id, Answer::Take(0));
+                let turn = turn.unwrap();
+                met |= turns;
+                assert!(!turns || turn.goes_on, "the month begins after it");
+                let goes_on = turn.goes_on;
+                next = game.give(turn);
+                if goes_on {
+                    next = game.go_on();
+                }
+            }
+            game.run_on();
+            months = (game.session.tick() / whole) as usize;
+        }
+        assert!(met, "no month began with a question");
+        let mut count = 0;
+        let told = &mut |_: &Session, _: &crate::diary::Diary| {
+            count += 1;
+            count < months
+        };
+        let (alone, _) = super::super::bot(start, "Texas Tea", 465, told).unwrap();
+        game.bot.follow(&game.session.clone());
+        if game.bot.step == Some(Step::Turn) {
+            game.bot.work_on(Step::Turn);
+        }
+        assert_eq!(alone.state_digest(), game.bot.digest());
     }
 }

@@ -19,6 +19,8 @@
 
 Lines, further trains, stations at industry and industry stand beside each other in one question. What goes as a group (trains that are sent elsewhere, old locomotives, idle track, shares and dividends) is taken as the bot would do it, or left.
 
+**What is taken is ordered at once,** and the bot thinks of the next question only after it: a line that was taken lies there meanwhile. Who lets the clock run then does without the rest of the month.
+
 **The first choice and *wait* come at once,** and the others one by one, each after those that are there, so that one can read and answer meanwhile.
 
 **How much is asked** is one choice of three, and what is not asked the bot does by itself and says:
