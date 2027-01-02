@@ -300,6 +300,8 @@ pub struct Turn {
     pub orders: Vec<SessionOrder>,
     /// What the bot did by itself, in the areas where nobody is asked: a line for each.
     pub did: Vec<String>,
+    /// What it has to say and is no deed, such as that it saves for the medal.
+    pub says: Vec<String>,
     /// What is asked now.
     pub proposal: Option<Proposal>,
     /// The bot has not thought to the end of this month yet: after an answer its orders come at
@@ -530,6 +532,8 @@ pub struct Together {
     pub(super) waited: BTreeMap<String, Waited>,
     /// The month in which it said last that it saves for the medal; none while it does not.
     pub(super) saves: Option<u32>,
+    /// What it has to say besides, since it told last.
+    pub(super) says: Vec<String>,
     /// What it did without a word since it told last.
     pub(super) did: Vec<String>,
 }
@@ -582,6 +586,7 @@ impl Together {
             learned: false,
             waited: BTreeMap::new(),
             saves: None,
+            says: Vec::new(),
             did: Vec::new(),
         }
     }
@@ -882,6 +887,7 @@ impl Together {
         Turn {
             orders,
             did: std::mem::take(&mut self.did),
+            says: std::mem::take(&mut self.says),
             proposal: self.open.as_ref().map(|open| open.proposal.clone()),
             goes_on: self.open.is_none()
                 && (self.step.is_some() || self.bot.session.asked().is_some()),
@@ -1152,7 +1158,7 @@ impl Together {
         });
         let pace = pace.flatten().unwrap_or_default();
         let (have, asked) = (millions(cash), millions(asked));
-        self.did.push(format!(
+        self.says.push(format!(
             "The bot keeps money together for the medal: {have} of {asked} so far{pace}"
         ));
     }
