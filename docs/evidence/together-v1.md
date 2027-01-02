@@ -19,11 +19,13 @@
 
 Lines, further trains, stations at industry and industry stand beside each other in one question. What goes as a group (trains that are sent elsewhere, old locomotives, idle track, shares and dividends) is taken as the bot would do it, or left.
 
+**What is taken is ordered at once,** and the bot thinks of the next question only after it: a line that was taken lies there meanwhile. Who lets the clock run then does without the rest of the month.
+
 **The first choice and *wait* come at once,** and the others one by one, each after those that are there, so that one can read and answer meanwhile.
 
 **How much is asked** is one choice of three, and what is not asked the bot does by itself and says:
 
-- **the large things,** the first at every start: a new line, an industry, rights, another company, a loan, going bankrupt, what the map asks, and what costs more than a quarter of the cash there is. Where a month's money goes, loan, lines, trains, second tracks and industry together, is **one** question here: the first choice is all that the bot would do with it, told thing by thing. Any other choice is done alone, and no more of that money is spent this month than it shows.
+- **the large things,** the first at every start: a new line, the company's first industry and any that is built or sold, rights, another company, a loan, going bankrupt, what the map asks, and what costs more than a quarter of the cash there is, other industries among it. Where a month's money goes, loan, lines, trains, second tracks and industry together, is **one** question here: the first choice is all that the bot would do with it, told thing by thing. Any other choice is done alone, and no more of that money is spent this month than it shows.
 - **everything,** each step by itself;
 - **what the medal hangs on:** what it asks for beyond money, what the map asks, and the large things while there is no cash left.
 
@@ -70,7 +72,7 @@ With the large things nine questions in ten are of where a month's money goes. T
 
 **4 is a test** (`what_the_player_does_alone_the_bot_never_does`), and holds.
 
-**5 found a fault,** on two of the 34 maps, and it is mended: a No to a month in which a station would be built and a second train sent there brought the program down.
+**5 found a fault,** on two of the 34 maps, and it is mended: a No to a month in which a station would be built and a second train sent there brought the program down. Played anew with that mended (cfa4f890), on the 34 maps with the large things and seed 465, and with everything and seed 466: 68 games, 5,351 first choices, 1,276 others, 435 changes, 838 times No, 858 times *wait* and 2,541 orders of the player's own, and nothing refused by the game nor any copy that was another game.
 
 ## Does it cost that the rest of a month's money lies?
 

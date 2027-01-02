@@ -2388,6 +2388,9 @@ impl Chrome {
                     (true, None) if !state.trains.is_empty() => {
                         format!("You have {cash}, and your trains earn from the first day.")
                     }
+                    (true, None) if self.together => format!(
+                        "You have {cash}. The bot sits beside you: it proposes, and you choose."
+                    ),
                     (true, None) if self.partner && self.width >= super::WIDE_ENOUGH => format!(
                         "You have {cash}. New here? Click Together at the top: the bot proposes, \
                          and you choose."
@@ -2415,6 +2418,8 @@ impl Chrome {
                         "Give your trains their stops (the train hammer)."
                     } else if !next {
                         ""
+                    } else if self.together {
+                        "Click Start, and it shows you what it would do first."
                     } else if !state.trains.is_empty() {
                         "Look at your railway, build on from it, and start the clock when you are \
                          ready."

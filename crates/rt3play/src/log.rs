@@ -208,6 +208,11 @@ impl Log {
         self.changes += 1;
     }
 
+    /// Adds what somebody says who stands beside the game.
+    pub fn say(&mut self, session: &Session, words: &str) {
+        self.add(session, Topic::Money, words, None, Of::Other);
+    }
+
     fn add(
         &mut self,
         session: &Session,

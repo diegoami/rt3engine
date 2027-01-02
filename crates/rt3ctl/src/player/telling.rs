@@ -1,7 +1,7 @@
 //! What the bot proposes, in words: a line for each thing that would be done (`together.rs`).
 
 use engine::money::Deal;
-use engine::session::{IndustryView, SessionOrder};
+use engine::session::SessionOrder;
 use engine::track::{distance, nearest_on_segment, WorldPoint};
 
 use super::month::Step;
@@ -245,20 +245,19 @@ impl Player {
             let next = usize::try_from(other["works"].as_u64()?).ok()?;
             let next = self.session.industry(next)?;
             let part = other["return_rate"].as_f64()? / told["return_rate"].as_f64()?;
-            let named = |one: &IndustryView| self.beside_a_town(&one.label.to_lowercase(), one.at);
-            let what = named(&next);
-            let which = if what == named(&one) {
-                "another"
-            } else {
-                "the"
-            };
+            let what = self.name_of_industry(&next);
+            let same = what == self.name_of_industry(&one);
+            let which = if same { "another" } else { "the" };
             Some(format!(
                 " For its price, {which} {what} would bring {}.",
                 crate::diary::share(part)
             ))
         });
         let next = next.unwrap_or_default();
-        format!("It {does}{earned}, and {way}.{next}")
+        format!(
+            "The {} {does}{earned}, and {way}.{next}",
+            one.label.to_lowercase()
+        )
     }
 }
 

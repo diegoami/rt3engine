@@ -13,6 +13,10 @@ const HIGH: f64 = 128.0;
 const BY_ENGINE: f64 = 3.0;
 const BY_BUILDING: f64 = 2.3;
 
+/// So many things are told at once, and for so long.
+const MOST_TOLD: usize = 3;
+const TOLD_MS: u64 = 25_000;
+
 impl Chrome {
     /// Shows what is new, or says it in the corner where its window is not wanted.
     pub fn tell_new(&mut self, new: Vec<Novelty>, now_ms: u64) {
@@ -27,10 +31,100 @@ impl Chrome {
                 About::Year(_) if !set.yearly_ledger || !self.has_ledger() => continue,
                 About::Year(_) => true,
             };
+            let of_the_bot = matches!(
+                one.about,
+                About::Engine(_) | About::Industry { .. } | About::Recipes
+            );
+            if wanted && of_the_bot && self.together && !set.new_together {
+                // The bot buys the trains: nobody has to stop for it.
+                self.told.push_back((one, now_ms));
+                while self.told.len() > MOST_TOLD {
+                    self.told.pop_front();
+                }
+                continue;
+            }
             match wanted {
                 true => self.novelties.push_back(one),
                 false => self.announce_news(&one.line(), now_ms),
             }
+        }
+    }
+
+    /// Takes down what was told in the corner for long enough.
+    pub(super) fn forget_told(&mut self, now_ms: u64) {
+        let over = |one: &(Novelty, u64)| now_ms >= one.1 + TOLD_MS;
+        while self.told.front().is_some_and(over) {
+            self.told.pop_front();
+        }
+    }
+
+    /// Opens the window of one that is told.
+    pub(super) fn see_new(&mut self, nth: usize) {
+        if let Some((one, _)) = self.told.remove(nth) {
+            self.novelties.push_front(one);
+        }
+    }
+
+    /// What the corner tells of what is new, each with its place: under a message of the map, and
+    /// over what happened.
+    pub(super) fn told_lines(&self) -> Vec<(String, Rect)> {
+        if self.bare() || self.briefing {
+            return Vec::new();
+        }
+        let v = self.viewport;
+        let pad = self.art(14.0);
+        let h = self.skin.line(&self.board, Face::Body) + self.art(4.0);
+        let note = self.corner_rect();
+        let mut y = note.map_or(v.y + pad, |note| note.bottom() + pad / 2);
+        let lines = self.told.iter().map(|(one, _)| {
+            // A title of its own says enough of what stands in the window.
+            let words = match &one.about {
+                About::Engine(_) => format!("New locomotive: {}. See it", one.title),
+                _ => format!("{}. See it", one.title.trim_end_matches('.')),
+            };
+            let words = self
+                .skin
+                .cut_short(&self.board, Face::Body, &words, v.w * 2 / 5);
+            let line = Rect {
+                x: v.x + pad,
+                y,
+                w: self.skin.width(&self.board, Face::Body, &words) + pad,
+                h,
+            };
+            y += h;
+            (words.into_owned(), line)
+        });
+        lines.collect()
+    }
+
+    pub(super) fn told_buttons(&self) -> Vec<Placed> {
+        let lines = self.told_lines().into_iter().enumerate();
+        let button = |(nth, (_, rect))| Placed {
+            control: Control::SeeNew(nth),
+            rect,
+            label: String::new(),
+        };
+        lines.map(button).collect()
+    }
+
+    pub(super) fn draw_told(&self, frame: &mut Frame) {
+        let pad = self.art(14.0);
+        for (nth, (words, line)) in self.told_lines().into_iter().enumerate() {
+            paint::shade(frame, line);
+            let lit = self.hover == Some(Control::SeeNew(nth));
+            let ink = if lit { paint::INK } else { paint::NOTE };
+            let at = (line.x + pad / 2, line.y + self.art(2.0));
+            let (face, end) = (Face::Body, line.right());
+            self.skin
+                .write(frame, &self.board, face, &words, at, ink, end);
+            // It can be clicked, and says so as a link does.
+            let under = Rect {
+                x: line.x + pad / 2,
+                y: line.bottom() - self.art(3.0).max(1),
+                w: line.w - pad,
+                h: 1,
+            };
+            paint::fill(frame, under, ink);
         }
     }
 

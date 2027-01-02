@@ -352,6 +352,7 @@ fn of_target(target: Target) -> Button {
             Button::StartRow
         }
         Target::Level
+        | Target::WithTheBot
         | Target::FewerComputerPlayers
         | Target::MoreComputerPlayers
         | Target::Number

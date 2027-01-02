@@ -183,6 +183,9 @@ struct Parts {
 /// So many lines of the words on the one in hand show at the least, and at the most.
 const SHOWN: [usize; 2] = [4, 9];
 
+/// A name has so many lines at the most: of two things in a small window it needs them.
+const NAMED: usize = 3;
+
 impl Chrome {
     /// Shows what is to be decided, or nothing any more. The bot's own choice is in hand.
     pub fn set_plan(&mut self, plan: Option<PlanView>) {
@@ -296,6 +299,17 @@ impl Chrome {
         self.plan_desk.mine = true;
     }
 
+    /// Whether the map asks: the bot weighs none of the answers.
+    fn map_asks(&self) -> bool {
+        let plan = self.plan.as_ref();
+        plan.is_some_and(|plan| plan.options.iter().any(|one| one.answers))
+    }
+
+    /// Whether nothing is in hand yet: an answer to the map is chosen by the player alone.
+    fn nothing_chosen(&self) -> bool {
+        !self.plan_desk.chosen && self.map_asks()
+    }
+
     /// Whether the clock stands for it.
     pub(super) fn plan_holds_the_clock(&self) -> bool {
         let asks = self.plan.is_some() && !self.options().plan_waits;
@@ -342,6 +356,9 @@ impl Chrome {
     /// the button, for it may have been meant for something else as the panel opened.
     pub(super) fn plan_enter(&self) -> Option<PlanDo> {
         let open = self.plan_opens() && !self.drafts;
+        if self.nothing_chosen() {
+            return None;
+        }
         let does = match self.plan_desk.chosen {
             true => PlanDo::Take,
             false => PlanDo::Show(self.plan_desk.open),
@@ -365,6 +382,7 @@ impl Chrome {
         Some(match self.hover {
             // The one under the pointer is looked at before it is taken in hand.
             Some(Control::Plan(PlanDo::Show(nth))) => nth,
+            _ if self.nothing_chosen() => return None,
             _ => self.plan_desk.open,
         })
     }
@@ -398,7 +416,10 @@ impl Chrome {
     /// What to do next while the bot asks.
     pub(super) fn plan_hint(&self) -> Option<String> {
         self.plan.as_ref().filter(|_| !self.plan_desk.mine)?;
-        Some("The bot asks. Take one of these, or play yourself.".to_string())
+        Some(match self.map_asks() {
+            true => "The map asks. The answer is yours.".to_string(),
+            false => "The bot asks. Take one of these, or play yourself.".to_string(),
+        })
     }
 
     /// The same while it asks nothing: what somebody who plays alone is advised to do is the
@@ -436,6 +457,9 @@ impl Chrome {
                 return self.set_options(options);
             }
             _ => {}
+        }
+        if what == PlanDo::Take && self.nothing_chosen() {
+            return;
         }
         let desk = &mut self.plan_desk;
         // What nobody has seen is not paid by one click.
@@ -716,6 +740,12 @@ impl Chrome {
             let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
             let cut = !asks && self.name_is_cut(one, row) && one.lines.is_empty();
             // What goes on in a second line stands in from the first.
+            let first = "Click an answer, and what there is to know of it stands here.".to_string();
+            let unread = PlanOption {
+                lead: first,
+                ..PlanOption::default()
+            };
+            let one = if self.nothing_chosen() { &unread } else { one };
             let hangs = one.lines.iter().map(|told| (told, INK, true));
             let all = (std::iter::once((&one.lead, NOTE, false)).chain(hangs))
                 .chain(cut.then_some((&one.full, MUTED, false)))
@@ -803,6 +833,8 @@ impl Chrome {
             false => "Change",
         };
         let own: &[(PlanDo, &str)] = match (one.figures.is_some(), one.knobs.is_empty()) {
+            // There is nothing to give before one is chosen.
+            (false, _) if self.nothing_chosen() => &[],
             (false, _) if asks => &[(PlanDo::Take, "Answer this")],
             (false, _) => &[(PlanDo::Take, "Wait")],
             (true, true) => &[
@@ -835,9 +867,9 @@ impl Chrome {
             Some(format!("No, not before {} {year}", month.get(..3)?))
         });
         let no = no.unwrap_or_else(|| "None of these".to_string());
-        // A question has to be answered.
+        // A question has to be answered, and by the player: the bot does not weigh it.
         let foot: &[(PlanDo, &str)] = match asks {
-            true => &[all],
+            true => &[],
             false => &[(PlanDo::None, no.as_str()), all],
         };
         for (what, label) in foot.iter().copied() {
@@ -1040,11 +1072,11 @@ impl Chrome {
         ]
     }
 
-    /// An option's name in its row: on two lines where one has no room for it.
+    /// An option's name in its row: on up to three lines where one has no room for it.
     fn lines_of_name(&self, one: &PlanOption, row: Rect) -> Vec<String> {
         let room = self.room_for_name(row);
         let mut lines = self.skin.wrap(&self.board, Face::Body, &one.what, room);
-        lines.truncate(2);
+        lines.truncate(NAMED);
         lines
     }
 
@@ -1052,7 +1084,7 @@ impl Chrome {
         let room = self.room_for_name(row);
         let lines = self.skin.wrap(&self.board, Face::Body, &one.what, room);
         let wide = |line: &String| self.skin.width(&self.board, Face::Body, line) > room;
-        lines.len() > 2 || lines.iter().any(wide)
+        lines.len() > NAMED || lines.iter().any(wide)
     }
 
     /// How wide an option's name can be in its row.
@@ -1064,7 +1096,7 @@ impl Chrome {
 
     /// Draws a row's words: none for its button, which draws nothing itself.
     fn draw_option(&self, frame: &mut Frame, nth: usize, one: &PlanOption, row: Rect) {
-        let open = nth == self.plan_desk.open;
+        let open = nth == self.plan_desk.open && !self.nothing_chosen();
         let over = self.hover == Some(Control::Plan(PlanDo::Show(nth)));
         self.draw_ground(
             frame,
@@ -1166,9 +1198,14 @@ impl Chrome {
                     .write(frame, &self.board, Face::Body, words, (x, y), ink, end);
             };
             let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
+            let who = if self.map_asks() {
+                "The map"
+            } else {
+                "The bot"
+            };
             let head = match plan.nth {
-                0 | 1 => format!("The bot asks, {}", plan.when),
-                nth => format!("The bot asks, {}: no. {nth}", plan.when),
+                0 | 1 => format!("{who} asks, {}", plan.when),
+                nth => format!("{who} asks, {}: no. {nth}", plan.when),
             };
             write(frame, &head, panel.x + pad, panel.y + pad * 3 / 4, NOTE);
             for (words, y) in &parts.ask {

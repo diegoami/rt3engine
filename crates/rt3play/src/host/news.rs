@@ -130,6 +130,12 @@ impl SessionHost {
         });
     }
 
+    /// Writes what the bot beside the player says, and did not order, into the log. The session
+    /// does not know of it: a game that is opened again does not have it there.
+    pub fn say_in_log(&self, words: &str) {
+        self.log.borrow_mut().say(&self.session, words);
+    }
+
     /// Says who gave the orders, for the log.
     pub fn tell_hands(&self, hands: rt3ctl::whose::Hands) {
         self.log.borrow_mut().tell_hands(hands);

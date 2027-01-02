@@ -88,17 +88,29 @@ fn a_scenario_begins_in_the_year_that_is_chosen() {
         return;
     };
     let mut screen = launcher(&dir, &home, (WIDTH, HEIGHT));
-    let mut open_maps = 0;
+    let (mut open_maps, mut lower_maps) = (0, 0);
     let mut usual = None;
     for offer in OFFERS.iter().skip(1) {
         choose(&mut screen, offer.map);
         let new = screen.rect_of(Target::New).expect("New");
         match screen.rect_of(Target::Earlier) {
             Some(_) => open_maps += 1,
-            None => assert_eq!(*usual.get_or_insert(new), new, "{}", offer.map),
+            None => {
+                // Beside computer players there is no room for who plays, which has a row of its
+                // own then: New stands one row lower, and nowhere else.
+                let who = screen.rect_of(Target::WithTheBot).expect("who plays");
+                let own = screen.rect_of(Target::MoreComputerPlayers).is_some();
+                let lower = if own { who.h + 3 } else { 0 };
+                let level = screen.rect_of(Target::Level).expect("a level");
+                assert_eq!(who.y - level.y, lower, "{}", offer.map);
+                let new = new.y - lower;
+                assert_eq!(*usual.get_or_insert(new), new, "{}", offer.map);
+                lower_maps += usize::from(own);
+            }
         }
     }
     assert_eq!(open_maps, 13);
+    assert!(lower_maps > 0);
     choose(&mut screen, "Germany");
     keep("germany", &screen.draw());
     let years = rt3ctl::session_cmd::map_start_years(&home, "Germany").expect("its years");

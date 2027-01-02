@@ -40,6 +40,8 @@ impl Dice {
 struct Told {
     waits: Vec<f64>,
     wholes: Vec<f64>,
+    /// From an answer to its orders.
+    takes: Vec<f64>,
     asked: BTreeMap<String, Vec<usize>>,
     kinds: BTreeMap<String, usize>,
     answers: BTreeMap<&'static str, usize>,
@@ -297,8 +299,17 @@ fn main() {
                 Ok(turn) => turn,
                 Err(why) => panic!("{why:?} to {answer:?} of {asked:#?}"),
             };
-            wait = since.elapsed().as_secs_f64();
+            told.takes.push(since.elapsed().as_secs_f64());
             give(&mut game, &turn);
+            if turn.goes_on {
+                if how == "kept" {
+                    let kept = serde_json::from_str(&bot.keep().to_string()).expect("just written");
+                    bot = Together::again(&game, &kept).expect("its own memory");
+                }
+                turn = bot.go_on(&game);
+                give(&mut game, &turn);
+            }
+            wait = since.elapsed().as_secs_f64();
         }
         assert_eq!(bot.digest(), game.state_digest(), "on {:?}", game.date());
         // To the first of the next month, or to where the map asks something.
@@ -331,6 +342,7 @@ fn main() {
         .concat();
     told.waits.sort_by(f64::total_cmp);
     told.wholes.sort_by(f64::total_cmp);
+    told.takes.sort_by(f64::total_cmp);
     told.nudge_waits.sort_by(f64::total_cmp);
     let part_of = |all: &[f64], part: f64| {
         let nth = (all.len() as f64 * part) as usize;
@@ -352,6 +364,7 @@ fn main() {
             "months_asked": told.months_asked, "asked": asked, "kinds": told.kinds,
             "answers": told.answers, "nudges": told.nudges, "own": own,
             "wait_median": at(0.5), "wait_nine_of_ten": at(0.9), "wait_longest": at(1.0),
+            "take_median": part_of(&told.takes, 0.5), "take_longest": part_of(&told.takes, 1.0),
             "whole_median": part_of(&told.wholes, 0.5), "whole_longest": part_of(&told.wholes, 1.0),
             "nudge_median": nudge(0.5), "nudge_nine_of_ten": nudge(0.9), "nudge_longest": nudge(1.0),
             "waits": told.waits.len(), "seconds": begun.elapsed().as_secs_f64(),
