@@ -45,8 +45,8 @@ from visible controls through construction, train operation, and save/load.
 | Headless simulation | Continue a bounded run from your own populated save (`rt3ctl sim boot`) | released (`v0.9.0`) |
 | Browser observer | Watch a run in your browser: map, train, cash, economy (`rt3ctl observe`) | released (`v0.8.0`) |
 | 2D window | Lay track, buy and dispatch a train, save and resume (`rt3play`) | released in `v0.10.0` ([milestone 9](docs/milestones.md)). Track laying uses the engine's declared model. |
-| Native 3D window | Start and play *Go West!* from the map to its medal (`rt3play`) | released in `v0.11.0` ([milestone 10](docs/milestones.md)). Verified by automated play on Linux and under Wine; not yet run on native Windows. The interface is still being developed: see the [UI target](docs/ui/README.md). |
-| 41 scenarios and the bot | Play or watch with money, freight, industry, shares and rivals; hand a game to the bot and take it back (`rt3play`, [how](docs/playing.md)) | on `main`, proposed as `v0.12.0` ([milestone 10b](docs/milestones.md)); wins of the bot: [rt3engine-lab](https://github.com/diegoami/rt3engine-lab) |
+| Native 3D window | Start and play *Go West!* from the map to its medal (`rt3play`) | released in `v0.11.0` ([milestone 10](docs/milestones.md)). Verified by automated play on Linux and under Wine; on native Windows since `v0.12.0`. The interface is still being developed: see the [UI target](docs/ui/README.md). |
+| 41 scenarios and the bot | Play or watch with money, freight, industry, shares and rivals; hand a game to the bot and take it back (`rt3play`, [how](docs/playing.md)) | released in `v0.12.0` ([milestone 10b](docs/milestones.md)), played on native Windows too; wins of the bot: [rt3engine-lab](https://github.com/diegoami/rt3engine-lab) |
 | MCP agent interface, enhanced play | | planned; see the [mission](docs/mission.md) and [milestones](docs/milestones.md) |
 
 [Headless AI experiments and verified walkthroughs](docs/experiments.md) · `rt3ctl experiment --help`

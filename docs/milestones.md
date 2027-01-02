@@ -689,6 +689,21 @@ on native Windows (#349) and no person's playthrough (C9, owner decision of
 - 1,600 commits are much for one sitting. Three parts, one verdict: **(A)** the rules and kept games: C1, C2, C4, C5, C7; **(B)** the window and Windows: C3, C6, C8, C9, C12; **(C)** the bot and its claims: C10, C11, and the list *Not in this release*.
 - Many checks need the game's files and skip themselves without them; the reviewer has to have an installation, or say *could not test*.
 
+**Released as `v0.12.0`** on `12a0ba53c534c09c702d1abebc99161bdd425aab`
+after [round 3 AGREE](https://github.com/diegoami/rt3engine/pull/756#issuecomment-8294713679)
+by MiniMax-M4; the three rounds are in [`reviews/`](../reviews/).
+C1-C6, C8, C9, C11 and C12 are met; C7 and C10 are partly met, graded
+non-blocking: no reviewer had the community 1.06 installations at hand (C7),
+and the fair-play list was wrong in one row (C10, #778). #778 and #779 are
+mended after the tagged commit, for `v0.13.0`.
+
+*Two things the reviewer saw, set right here on 2027-01-02.* The correction of
+2026-12-30 above says that the promise and C1 were wrong; only the promise was,
+C1's row never said it. And C12 says that pages quote single sentences: one
+page quotes a tooltip of three sentences
+([original-lists-v1.md](evidence/original-lists-v1.md)) and one a note of two
+([standing-railways-v1.md](evidence/standing-railways-v1.md)).
+
 ## Selection and completion rules
 
 1. Work proceeds milestone by milestone in the order above unless the owner

@@ -124,6 +124,7 @@ Checks self-skip without `RT3_HOME` (CI).
 | `alone-page-v1.md` | The page of a player without a company | `cargo test -p rt3play --test window_founding` |
 | `together-v1.md` | Playing together with the bot: what it offers, and that its first choices are its own game (#776) | `cargo run --release -p rt3ctl --example along`, as the page names it; `cargo test -p rt3ctl --test fair_play` |
 | `plan-of-the-month-design-v1.md` | How a player meets the bot in the window (#776) | `cargo test --release -p rt3play --test window_plan` |
+| `together-first-sight-v1.md` | Playing together as somebody new to it: what was not clear, what was mended, what is left (#776) | read from the pictures; the mended things by `cargo test --release -p rt3play --test window_plan` |
 | `town-names-v1.md` | The names of the maps' towns, letter by letter, and what the lost letter changed (#780) | `cargo test --release -p rt3ctl --test town_names` |
 | `start-screen-year-and-sandbox-v1.md` | The year and the sandbox on the start screen | `cargo test -p rt3play --test window_sandbox` |
 | `gaps-against-openrt3-v1.md` | What rt3engine lacked against the original, in the order of weight, 2026-12-31 (#764) | two programs side by side, by hand; pictures on the private Drive |
