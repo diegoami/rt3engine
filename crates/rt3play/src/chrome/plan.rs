@@ -121,6 +121,8 @@ pub enum PlanDo {
     Decide(usize, Decides),
     /// Closes that page.
     Decided,
+    /// Waits no longer for what it thinks: the player plays this month without it.
+    Without,
     /// Makes the panel a strip, and the strip a panel.
     Fold,
 }
@@ -144,6 +146,8 @@ pub(super) struct PlanDesk {
     pub folded: bool,
     /// The bot thinks: nothing can be answered until it has done so.
     pub thinks: bool,
+    /// For how many seconds it has, once that is long, and whether one can play on without it.
+    long: Option<(u64, bool)>,
     /// What it did by itself is listed.
     pub lists: bool,
     /// All of this month was asked for once: the next click does it.
@@ -229,6 +233,7 @@ impl Chrome {
             self.plan_did.clear();
             self.deciding = None;
             self.bot_looked = None;
+            self.without = false;
             self.ask_again();
         }
         self.together = together;
@@ -363,9 +368,20 @@ impl Chrome {
         })
     }
 
-    /// Says that the bot thinks, or that it has done so. Without a proposal a strip says it.
-    pub fn bot_thinks(&mut self, thinks: bool) {
+    /// Says that the bot thinks, or that it has done so. `long` is for how many seconds, once it is
+    /// worth a word, and whether one can play on without it: then a strip says it.
+    pub fn bot_thinks(&mut self, thinks: bool, long: Option<(u64, bool)>) {
         self.plan_desk.thinks = thinks;
+        self.plan_desk.long = long.filter(|_| thinks);
+    }
+
+    /// The player plays this month without the bot, or has it beside them again. Meanwhile they
+    /// answer what the map asks.
+    pub fn plays_without(&mut self, without: bool) {
+        if without && !self.without {
+            self.ask_again();
+        }
+        self.without = without;
     }
 
     /// How long a No holds.
@@ -431,6 +447,7 @@ impl Chrome {
                 let first = self.plan_desk.first.min(last);
                 self.plan_desk.first = first.saturating_add_signed(by as isize).min(last);
             }
+            PlanDo::Without => {}
             _ if desk.thinks => return,
             PlanDo::Myself => desk.mine = true,
             _ => {}
@@ -475,10 +492,13 @@ impl Chrome {
             return None;
         }
         let Some(plan) = self.plan.as_ref() else {
-            return match self.plan_desk.thinks {
+            let desk = self.plan_desk;
+            return match (desk.thinks, desk.long) {
                 // The log stands where it would.
-                true => (!self.log_open()).then(|| self.thinking()),
-                false => self.did_alone(),
+                (true, Some(long)) => (!self.log_open()).then(|| self.thinking(long)),
+                // What is soon over needs no word.
+                (true, None) => None,
+                (false, _) => self.did_alone(),
             };
         };
         let v = self.viewport;
@@ -903,26 +923,48 @@ impl Chrome {
     }
 
     /// The strip that says so, where there is nothing else to show.
-    fn thinking(&self) -> Parts {
+    fn thinking(&self, (seconds, without): (u64, bool)) -> Parts {
         let (v, pad) = (self.viewport, self.art(14.0));
         let line = self.skin.line(&self.board, Face::Body);
-        let words = "The bot thinks...".to_string();
-        let w = self.skin.width(&self.board, Face::Body, &words) + 2 * pad;
-        let card = Rect {
+        let h = line + self.art(10.0);
+        let words = format!("The bot thinks... {seconds} s");
+        let label = "Play on without it this month";
+        let wide = self.brass_width(label, h);
+        // As wide as it is going to be, so that it does not move as the seconds go by.
+        let told = self
+            .skin
+            .width(&self.board, Face::Body, "The bot thinks... 000 s");
+        let w = told.max(if without { wide } else { 0 }) + 2 * pad;
+        let mut card = Rect {
             x: v.right() - pad - w,
             y: v.y + pad,
             w,
             h: line + pad,
         };
+        let words = vec![(words, NOTE, card.y + pad / 2)];
+        let mut buttons = Vec::new();
+        if without {
+            buttons.push(Placed {
+                control: Control::Plan(PlanDo::Without),
+                rect: Rect {
+                    x: card.x + pad,
+                    y: card.bottom(),
+                    w: wide,
+                    h,
+                },
+                label: label.to_string(),
+            });
+            card.h += h + pad / 2;
+        }
         Parts {
             panel: card,
             ask: Vec::new(),
             heads: 0,
             rows: Vec::new(),
             card,
-            words: vec![(words, NOTE, card.y + pad / 2)],
+            words,
             picture: None,
-            buttons: Vec::new(),
+            buttons,
             bar: None,
             cramped: false,
         }
@@ -1150,7 +1192,16 @@ impl Chrome {
                     x: parts.card.x + parts.card.w * 3 / 4,
                     w: parts.card.w / 4,
                 };
-                self.centred(frame, Face::Body, "reckoning...", row, NOTE);
+                self.centred(
+                    frame,
+                    Face::Body,
+                    &match self.plan_desk.long {
+                        Some((seconds, _)) => format!("thinks... {seconds} s"),
+                        None => "reckoning...".to_string(),
+                    },
+                    row,
+                    NOTE,
+                );
             }
             if let Some(bar) = &parts.bar {
                 let held = self.rolling.is_some_and(|(roll, _)| roll == Roll::Plan);

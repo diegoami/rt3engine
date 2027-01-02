@@ -279,6 +279,14 @@ pub struct Beside {
     /// It can be told how much it asks, and what it was told last.
     levels: bool,
     decided: Option<(Asks, [Decides; 7])>,
+    /// Since when it thinks, and whether that is a look at the game: an answer that was given is
+    /// carried out with what it thinks next, and is waited for.
+    since: Option<u64>,
+    looks: bool,
+    /// The player did not wait: what it still thinks of is to be passed by.
+    late: bool,
+    /// The month that is played without it.
+    without: Option<u32>,
     /// Its thread is gone.
     stopped: bool,
     /// What it said as it fell, and the file that this goes into.
@@ -360,6 +368,10 @@ impl Beside {
             kept: None,
             levels: P::LEVELS,
             decided: None,
+            since: None,
+            looks: false,
+            late: false,
+            without: None,
             stopped: false,
             said,
             notes: None,
@@ -426,6 +438,11 @@ impl Beside {
         open.is_some_and(|open| open.proposal.more)
     }
 
+    /// Whether the player did not wait for what it still thinks of.
+    pub fn is_late(&self) -> bool {
+        self.late
+    }
+
     /// Whether it thinks.
     pub fn thinks(&self) -> bool {
         self.waits
@@ -452,6 +469,8 @@ impl Beside {
         match self.told.try_recv() {
             Ok(Told::Kept(kept)) => self.kept = kept,
             Ok(Told::More(proposal)) => self.take_more(*proposal, chrome, host, now_ms),
+            // The game went on without that: the bot sees at its next look that it did.
+            Ok(Told::Turn(_)) if self.late => self.late = false,
             Ok(Told::Turn(turn)) => self.take_turn(turn, chrome, host, now_ms),
             Ok(Told::Choice(nth, choice)) => self.take_choice(nth, *choice, chrome, host, now_ms),
             Err(TryRecvError::Empty) => {}
@@ -478,7 +497,7 @@ impl Beside {
                 }
                 self.waits = false;
                 self.show(None, chrome, host);
-                chrome.bot_thinks(false);
+                chrome.bot_thinks(false, None);
                 chrome.bot_looked_at(None);
                 return;
             }
@@ -488,15 +507,27 @@ impl Beside {
             self.ask_anew(chrome, host);
         }
         if let Some(what) = chrome.take_plan_answer() {
-            self.answer(what, chrome, host, clock, now_ms);
+            match what {
+                PlanDo::Without => self.play_without(chrome, host, now_ms),
+                _ => self.answer(what, chrome, host, clock, now_ms),
+            }
         }
+        // While it is late the months go by without it.
+        if self.late && self.month != Some(host.session().month()) {
+            self.month = Some(host.session().month());
+            self.did.clear();
+        }
+        if self.late {
+            self.without = self.month;
+        }
+        let without = self.without == self.month && self.month.is_some();
         // What the map asks is asked in the plan too, on any day.
         let asked = host.session().asked().is_some();
         let known = self.open.as_ref().is_some_and(|open| {
             let all = &open.proposal.choices;
             all.iter().any(|one| matches!(one.kind, Kind::Answer(_)))
         });
-        if asked && !known && !self.waits && !chrome.waits_for_the_player() {
+        if asked && !known && !without && !self.waits && !chrome.waits_for_the_player() {
             self.show(None, chrome, host);
             self.look_again(host);
         }
@@ -505,10 +536,12 @@ impl Beside {
             // A proposal of the last month that the game has overtaken goes by itself.
             self.show(None, chrome, host);
             (self.month, self.takes_all, self.nth) = (Some(month), false, 0);
+            self.without = None;
             self.did.clear();
             self.look_again(host);
         }
         // Whoever builds while it asks plays, and it waits.
+        chrome.plays_without(self.without == self.month && self.month.is_some());
         if self.open.is_some() && !self.waits && host.session().orders().len() > self.orders {
             chrome.player_builds();
         }
@@ -525,12 +558,40 @@ impl Beside {
             self.draw_on_the_map(chrome, host);
         }
         chrome.bot_looked_at(self.month);
-        chrome.bot_thinks(self.waits);
+        self.since = self
+            .since
+            .filter(|_| self.waits)
+            .or(self.waits.then_some(now_ms));
+        let seconds = self.seconds(now_ms);
+        chrome.bot_thinks(self.waits, (seconds > 0).then_some((seconds, self.looks)));
         chrome.bot_did(&self.did);
     }
 
     fn send(&mut self, ask: Ask) {
+        self.looks = matches!(ask, Ask::GoOn(_));
+        self.since = None;
         self.waits = self.ask.send(ask).is_ok();
+    }
+
+    /// For how many whole seconds it thinks.
+    fn seconds(&self, now_ms: u64) -> u64 {
+        let since = self.since.filter(|_| self.waits);
+        since.map_or(0, |since| now_ms.saturating_sub(since) / 1_000)
+    }
+
+    /// The player waits no longer, and plays until the next month without it.
+    fn play_without(&mut self, chrome: &mut Chrome, host: &mut SessionHost, now_ms: u64) {
+        if !self.waits || !self.looks {
+            return;
+        }
+        let seconds = self.seconds(now_ms);
+        self.written.push(whose::without(host.session(), seconds));
+        (self.waits, self.late, self.without) = (false, true, self.month);
+        // What it knew before does not fit a game that goes on without its orders: one that is
+        // closed before its next look begins with a new one.
+        self.kept = Some(String::new());
+        self.show(None, chrome, host);
+        chrome.announce("You play this month without the bot", now_ms);
     }
 
     fn look_again(&mut self, host: &SessionHost) {

@@ -330,10 +330,10 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
         settle_plan(&mut window, &[], t + 900);
         shot(&mut window, &format!("question-{tag}"));
         window.chrome.set_plan(None);
-        window.chrome.bot_thinks(true);
+        window.chrome.bot_thinks(true, Some((12, true)));
         settle_plan(&mut window, &[], t + 950);
         shot(&mut window, &format!("thinks-{tag}"));
-        window.chrome.bot_thinks(false);
+        window.chrome.bot_thinks(false, None);
         let cut = window.chrome.skin().cut();
         assert!(cut.is_empty(), "{size:?}: {cut:?}");
     }
@@ -883,6 +883,166 @@ fn a_paper_over_the_first_of_a_month_costs_no_day() {
         drop(both);
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Where the bot thinks long the window says so, the map can be looked at, and the player can play
+/// the month without it: what it thought of is passed by, and it is there again on the first of
+/// the next month that finds it ready.
+#[test]
+fn one_need_not_wait_for_the_bot() {
+    let Some((mut both, dir)) = both("without") else {
+        return;
+    };
+    let without = Control::Plan(PlanDo::Without);
+    // What it thinks of comes when the test lets it.
+    struct Slow(MadeUp, std::sync::mpsc::Receiver<()>);
+    impl Partner for Slow {
+        fn go_on(&mut self, session: &Session) -> Turn {
+            self.1.recv().expect("let go");
+            self.0.go_on(session)
+        }
+        fn nudge(&self, id: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+            self.0.nudge(id, nth, nudges)
+        }
+        fn answer(&mut self, game: &Session, id: &Id, a: Answer) -> Result<Turn, Refused> {
+            self.1.recv().expect("let go");
+            self.0.answer(game, id, a)
+        }
+    }
+    let (go, wait) = std::sync::mpsc::channel();
+    let made = MadeUp::of(both.window.host.session());
+    both.beside = Beside::with(move || Slow(made, wait));
+    both.window.chrome.set_plan(None);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    let polls = |both: &mut Both, many: usize| {
+        for _ in 0..many {
+            both.poll(Vec::new());
+        }
+    };
+    let tick = |both: &Both| both.window.host.session().tick();
+    // Less than a second needs no word.
+    polls(&mut both, 20);
+    assert!(both.window.chrome.plan_rect().is_none());
+    polls(&mut both, 30);
+    assert!(both.beside.thinks() && tick(&both) == 0, "the clock stands");
+    for size in [(640, 480), (1366, 768), (WIDTH, HEIGHT)] {
+        let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+        rt3play::launch::resize(chrome, host, size);
+        both.poll(Vec::new());
+        shot(&mut both.window, &format!("thinks-{}", size.0));
+        let skin = both.window.chrome.skin();
+        assert!(
+            skin.cut().is_empty() && skin.cramped().is_empty(),
+            "{size:?}"
+        );
+    }
+    // The map can be moved meanwhile.
+    let zoom = both.window.host.view().world_per_px();
+    both.now += 40;
+    both.window
+        .poll(&pointer(Some((300.0, 200.0)), false, 1.0, both.now));
+    assert_ne!(both.window.host.view().world_per_px(), zoom);
+    both.click(without);
+    assert!(!both.beside.thinks() && both.beside.is_late());
+    let written = both.beside.take_written();
+    assert!(
+        written.iter().any(|line| line.contains("\"without\"")),
+        "{written:?}"
+    );
+    // Two months go by while it still thinks, and nobody waits for it.
+    let month = |both: &Both| both.window.host.session().month();
+    both.until("two months go by", |both| month(both) == 2);
+    assert!(both.beside.is_late() && both.window.chrome.plan_rect().is_none());
+    // What it thought of comes late, and is passed by.
+    go.send(()).expect("it waits");
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        both.poll(Vec::new());
+        if !both.beside.is_late() {
+            break;
+        }
+    }
+    assert!(!both.beside.is_late() && both.window.host.session().orders().is_empty());
+    assert!(
+        both.window.chrome.plan().is_none(),
+        "not in the middle of a month"
+    );
+    // On the next first it asks again.
+    go.send(()).expect("it waits");
+    both.until("it asks", Both::asks);
+    assert_eq!(tick(&both) % 30, 0);
+    // An answer is waited for: what was taken is not to be lost.
+    both.take();
+    polls(&mut both, 60);
+    assert!(both.beside.thinks() && both.window.chrome.rect_of(without).is_none());
+    go.send(()).expect("it waits");
+    both.until("the line is built", |both| both.built() == 2);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same with the bot itself: it finds its way after a month that was played without it.
+#[test]
+fn the_bot_goes_on_after_a_month_without_it() {
+    let dir = std::env::temp_dir().join(format!("rt3play-late-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping a month without the bot");
+        return;
+    };
+    let beside = Beside::of_the_bot(window.host.session(), None).expect("it can play along");
+    let mut both = Both {
+        window,
+        beside,
+        now: 0,
+    };
+    let options = rt3play::options::Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        records: false,
+        yearly_ledger: false,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Start);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    let month = |both: &Both| both.window.host.session().month();
+    let (mut left, mut asked) = (0, 0);
+    while month(&both) < 60 {
+        both.now += 40;
+        both.poll(Vec::new());
+        both.window.read_on(both.now);
+        // One look in three is not waited for.
+        if both.beside.thinks()
+            && both
+                .window
+                .chrome
+                .rect_of(Control::Plan(PlanDo::Without))
+                .is_some()
+        {
+            if month(&both) % 3 == 1 {
+                both.click(Control::Plan(PlanDo::Without));
+                left += 1;
+            }
+        } else if both.asks() {
+            asked += 1;
+            both.take();
+            let said = both.window.chrome.banner().unwrap_or_default();
+            assert!(!said.starts_with("The bot could not"), "{said}");
+        }
+        if both.beside.thinks() {
+            // The window's time goes faster than the bot's.
+            both.now += 600;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+    println!("{left} months without it, {asked} questions");
+    assert!(left > 5 && asked > 3 && !both.beside.has_stopped());
+    let session = both.window.host.session();
+    assert!(session.built_stations().len() > 1, "it built");
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The bot itself keeps to who decides, either way round: in a year and a half it does nothing

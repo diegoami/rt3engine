@@ -68,7 +68,7 @@ impl Chrome {
     /// another; a message goes to the corner of the world.
     pub fn set_news(&mut self, news: News, now_ms: u64) {
         // The bot has the map's questions in its plan.
-        let together = self.together;
+        let together = self.together && !self.without;
         let desk = &mut self.desk;
         if !desk.given || news.cards.len() < desk.seen {
             *desk = Desk {

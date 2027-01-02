@@ -135,6 +135,13 @@ pub fn beside(session: &Session, is: bool) -> String {
     head(if is { "together" } else { "alone" }, session).to_string()
 }
 
+/// The player did not wait for what the bot thought, and played a month without it.
+pub fn without(session: &Session, seconds: u64) -> String {
+    let mut line = head("without", session);
+    line["seconds"] = json!(seconds);
+    line.to_string()
+}
+
 /// Who gave the last orders of a game, and what the bot says that it did by itself.
 pub fn gave(session: &Session, whose: &[Whose], did: &[String]) -> String {
     let mut runs: Vec<(Whose, usize)> = Vec::new();

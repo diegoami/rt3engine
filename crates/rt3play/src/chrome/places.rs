@@ -1327,6 +1327,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 Decides::Ask => ("Ask me", "It proposes, and you choose."),
                 Decides::Me => ("I do this", "The bot does nothing here, and does not ask."),
             },
+            PlanDo::Without => (
+                "Wait no longer",
+                "The clock runs, you decide, and the bot is there again on the first of next month.",
+            ),
             PlanDo::Decided => ("Done", "Back to the map, or to what the bot asks. (Esc)"),
             PlanDo::Scroll(_) => ("Read on", "More of what it does. The wheel does it too."),
             PlanDo::Show(_) => ("Look at this one", "On the map, and why. A year is after fuel, upkeep and an industry's costs, before interest."),

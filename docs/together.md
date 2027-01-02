@@ -71,11 +71,17 @@ Trains that **you** buy or send are yours: the bot leaves them alone.
 
 At the foot of the panel stands what the bot asks about. Click it, or click *Together* in the bar once more, or go to *Options*, *Windows that open by themselves*:
 
-- **The large things:** a new line, an industry, rights, another company, a loan, and what costs more than a quarter of your cash. So it is at first.
-- **Everything:** each step by itself.
-- **What the medal hangs on:** only what the medal asks for beyond money, and what the map asks.
+- **The large things:** a new line, an industry, rights, another company, a loan, and what costs more than a quarter of your cash. So it is at first. About 3 questions a year, on some maps up to 7.
+- **Everything:** each step by itself. About 10 a year, up to 21.
+- **What the medal hangs on:** only what the medal asks for beyond money, and what the map asks. Less than one a year, up to 4.
 
 What it does not ask, it does by itself, and tells you.
+
+## When the bot thinks for long
+
+On a large map it can take half a minute. The clock stands meanwhile, and you can move the map and look at everything. After a second the window says how long it has thought, with a button **Play on without it this month**: the clock runs, you decide, and on the first of the next month the bot is there again. What it thought of is dropped.
+
+The button is not there while the bot carries out an answer of yours.
 
 ## Who decides what
 

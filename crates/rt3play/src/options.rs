@@ -86,6 +86,15 @@ impl Asks {
             Asks::Medal => "Only what brings the medal nearer, or puts it at risk.",
         }
     }
+
+    /// How often that is: the middle one of 34 maps (`docs/evidence/together-v1.md`).
+    pub fn often(self) -> &'static str {
+        match self {
+            Asks::Large => "about 3 times a year",
+            Asks::Everything => "about 10 times a year",
+            Asks::Medal => "less than once a year",
+        }
+    }
 }
 
 /// Who decides in an area.
