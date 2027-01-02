@@ -195,6 +195,8 @@ impl SessionHost {
         let near = |one: &(f64, f64), at: (f64, f64)| {
             (one.0 - at.0).abs() < 26.0 && (one.1 - at.1).abs() < 25.0
         };
+        // A tip does not lie on a number that is shown.
+        taken.extend(&shown);
         let mut own: Vec<(f64, f64)> = Vec::new();
         for (mut at, toward) in away {
             // Two things of it that lie the same way need one.
