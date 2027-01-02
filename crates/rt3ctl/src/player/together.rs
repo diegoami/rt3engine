@@ -710,6 +710,10 @@ impl Together {
             self.open = Some(*open);
             return Err(why);
         }
+        if self.open.is_none() {
+            // Where the month turned and the map asked at once, it begins only now.
+            self.run_to(self.bot.session.tick());
+        }
         Ok(self.turn())
     }
 
@@ -874,7 +878,8 @@ impl Together {
             orders,
             did: std::mem::take(&mut self.did),
             proposal: self.open.as_ref().map(|open| open.proposal.clone()),
-            goes_on: self.open.is_none() && self.step.is_some(),
+            goes_on: self.open.is_none()
+                && (self.step.is_some() || self.bot.session.asked().is_some()),
         }
     }
 
@@ -2684,5 +2689,49 @@ mod tests {
             game.run_on();
         }
         assert!(served > 0);
+    }
+
+    /// Where the map asks as the month turns, the month's work comes after the answer and is not
+    /// lost: the game stays the bot's own.
+    #[test]
+    fn a_month_that_begins_with_a_question_is_worked_on() {
+        let Some(mut game) = begun("Texas Tea", 465) else {
+            return;
+        };
+        game.bot.asks(Asks::LargeThings);
+        let start = game.session.clone();
+        let whole = u64::from(game.session.rules().ticks_per_month);
+        let mut met = false;
+        let mut months = 0;
+        while !met && months < 360 {
+            let mut next = game.go_on();
+            while let Some(one) = next {
+                let clock = one.area == Area::MapQuestion && game.session.asked().is_some();
+                let turns = clock && game.session.tick().is_multiple_of(whole);
+                let turn = game.bot.answer(&game.session, &one.id, Answer::Take(0));
+                let turn = turn.unwrap();
+                met |= turns;
+                assert!(!turns || turn.goes_on, "the month begins after it");
+                let goes_on = turn.goes_on;
+                next = game.give(turn);
+                if goes_on {
+                    next = game.go_on();
+                }
+            }
+            game.run_on();
+            months = (game.session.tick() / whole) as usize;
+        }
+        assert!(met, "no month began with a question");
+        let mut count = 0;
+        let told = &mut |_: &Session, _: &crate::diary::Diary| {
+            count += 1;
+            count < months
+        };
+        let (alone, _) = super::super::bot(start, "Texas Tea", 465, told).unwrap();
+        game.bot.follow(&game.session.clone());
+        if game.bot.step == Some(Step::Turn) {
+            game.bot.work_on(Step::Turn);
+        }
+        assert_eq!(alone.state_digest(), game.bot.digest());
     }
 }
