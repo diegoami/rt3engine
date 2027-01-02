@@ -21,6 +21,7 @@ use minifb::{Key, Scale};
 use rt3_kit::profile::Profile;
 use rt3ctl::durable::refuse_file_in_an_installation;
 use rt3ctl::player;
+use rt3ctl::whose;
 use rt3play::chrome::Who;
 use rt3play::edge::Edge;
 use rt3play::together::Beside;
@@ -1327,7 +1328,10 @@ fn play_in(
         }
     };
     match pair {
-        Some(pair) => pair.is_played_by_you(&host),
+        Some(pair) => {
+            pair.is_played_by_you(&host);
+            pair.tell_hands(&host);
+        }
         None => chrome.tell_only_opened(),
     }
     host.read_views(&pair.map(Pair::views).unwrap_or_default());
@@ -1428,6 +1432,7 @@ fn play_in(
                 beside = None;
                 if let Some(pair) = pair {
                     pair.keep_beside(None);
+                    pair.write_down(&[whose::beside(host.session(), false)], &host);
                 }
                 chrome.play_together(false);
                 host.show_planned(Vec::new(), None);
@@ -1439,6 +1444,7 @@ fn play_in(
                         beside = Some(bot);
                         if let Some(pair) = pair {
                             pair.keep_beside(Some(""));
+                            pair.write_down(&[whose::beside(host.session(), true)], &host);
                         }
                         chrome.announce("The bot plays along", poll.t_ms);
                     }
@@ -1449,6 +1455,10 @@ fn play_in(
         }
         if let Some(beside) = &mut beside {
             beside.step(&mut chrome, &mut host, &mut session_clock, poll.t_ms);
+            let written = beside.take_written();
+            if let Some(pair) = pair.filter(|_| !written.is_empty()) {
+                pair.write_down(&written, &host);
+            }
             if let Some((pair, known)) = pair.zip(beside.take_kept()) {
                 pair.keep_beside(Some(&known));
             }

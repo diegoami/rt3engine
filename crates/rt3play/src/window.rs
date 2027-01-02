@@ -130,6 +130,10 @@ pub fn poll(
     if chrome.plays_together() {
         // The bot looks at each month on its first day.
         due = due.min(host.left_of_the_month());
+        // Also where a newspaper lay over that day: no day goes by before it has looked.
+        if chrome.bot_has_to_look(host.session().month()) {
+            due = 0;
+        }
     }
     if due > 0 {
         host.advance(due);

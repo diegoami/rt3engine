@@ -228,9 +228,20 @@ impl Chrome {
             self.plan_desk = PlanDesk::default();
             self.plan_did.clear();
             self.deciding = None;
+            self.bot_looked = None;
             self.ask_again();
         }
         self.together = together;
+    }
+
+    /// Tells the window which month the bot beside the player has looked at last.
+    pub fn bot_looked_at(&mut self, month: Option<u32>) {
+        self.bot_looked = month;
+    }
+
+    /// Whether the bot beside the player has not looked at this month yet.
+    pub(crate) fn bot_has_to_look(&self, month: u32) -> bool {
+        self.bot_looked.is_some_and(|looked| looked != month)
     }
 
     /// Tells the window whether the bot can play along here, for the buttons that say who plays.
@@ -460,7 +471,8 @@ impl Chrome {
         }
         let Some(plan) = self.plan.as_ref() else {
             return match self.plan_desk.thinks {
-                true => Some(self.thinking()),
+                // The log stands where it would.
+                true => (!self.log_open()).then(|| self.thinking()),
                 false => self.did_alone(),
             };
         };

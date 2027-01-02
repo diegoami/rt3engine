@@ -40,6 +40,7 @@ pub mod session_cmd;
 pub mod share;
 pub mod sim_cmd;
 pub mod typed_cmd;
+pub mod whose;
 
 use std::path::PathBuf;
 

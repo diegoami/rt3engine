@@ -130,6 +130,11 @@ impl SessionHost {
         });
     }
 
+    /// Says who gave the orders, for the log.
+    pub fn tell_hands(&self, hands: rt3ctl::whose::Hands) {
+        self.log.borrow_mut().tell_hands(hands);
+    }
+
     /// What happened, as far as it was read.
     pub fn log(&self) -> Rc<RefCell<Log>> {
         Rc::clone(&self.log)

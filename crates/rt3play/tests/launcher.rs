@@ -1322,6 +1322,58 @@ fn a_game_of_the_campaign_leaves_its_mark() {
     assert_eq!(note(&own.pair, Mark::Gold), Some(Mark::Silver));
 }
 
+/// The list keeps apart what one played alone, together with the bot, and what the bot played a
+/// part of; a state that is kept of a game has its record too. One of the campaign that is
+/// played together counts there, and one that the bot played in does not.
+#[test]
+fn the_list_says_who_played() {
+    use rt3ctl::diary::{Diary, BOT_PLAYS};
+    use rt3ctl::whose::{self, Whose};
+    use rt3play::chrome::Named;
+    use rt3play::launch::campaign::{Mark, Record};
+    let Some(home) = home() else { return };
+    let temp = Temp::new("who-played");
+    let saves = temp.0.join("saves");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    click(&mut screen, Target::Campaign);
+    let mut started = start(&mut screen, Target::Play).expect("a game");
+    let session = started.host.session().clone();
+    let labels = || {
+        let screen = launcher(temp.shelf(), Ok(home.clone()));
+        let all = 0..screen.games().len();
+        all.map(|one| placed(&screen, Target::Game(one)).label)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(), ["Go West!, campaign, January 1840"]);
+    let line = whose::gave(&session, &[], &["a tower".to_string()]);
+    started.pair.write_down(&[line], &started.host);
+    assert_eq!(labels(), ["Go West!, campaign, together, January 1840"]);
+    started.host.give_name(Named::State, "early").expect("kept");
+    let all = labels();
+    let state = all.iter().find(|label| label.contains("early"));
+    assert!(
+        state.expect("the state").contains(", together, "),
+        "{all:?}"
+    );
+    let pair = &started.pair;
+    pair.note_for_the_campaign(&session, Mark::Silver)
+        .expect("noted");
+    assert_eq!(Record::beside(&saves).mark("Go West!"), Some(Mark::Silver));
+    let mut diary = Diary::default();
+    diary.hand(&session, BOT_PLAYS);
+    diary.save(&pair.checkpoint, 0).expect("written");
+    let all = labels();
+    assert!(
+        all.iter()
+            .any(|label| label.contains(", partly the bot's, ")),
+        "{all:?}"
+    );
+    pair.note_for_the_campaign(&session, Mark::Gold)
+        .expect("passed by");
+    assert_eq!(Record::beside(&saves).mark("Go West!"), Some(Mark::Silver));
+    assert_eq!(Whose::Taken.words(), "Proposed by the bot, taken by you.");
+}
+
 /// The list of the scenarios stands whole on its board, however many there are and however
 /// large the window is: no button lies over a name, and each can be hit.
 /// The page of each scenario, and those of the campaign and of the recorded games, have room

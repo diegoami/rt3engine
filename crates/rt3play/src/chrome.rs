@@ -1484,6 +1484,8 @@ pub struct Chrome {
     plan_desk: plan::PlanDesk,
     /// The page on what the bot asks about, and who decides.
     deciding: Option<deciding::DecidingPage>,
+    /// The last month that the bot beside the player has looked at.
+    bot_looked: Option<u32>,
     /// The bot beside the player can be told how much it asks.
     asks_levels: bool,
     /// What the bot did by itself this month.
@@ -1784,6 +1786,7 @@ impl Chrome {
             plan: None,
             plan_desk: Default::default(),
             deciding: None,
+            bot_looked: None,
             asks_levels: false,
             plan_did: Vec::new(),
             plan_answer: None,

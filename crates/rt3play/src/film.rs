@@ -10,6 +10,7 @@ use raster2d::Frame;
 use rt3_kit::profile::Profile;
 use rt3ctl::diary;
 use rt3ctl::session_cmd::{Choice, Recording};
+use rt3ctl::whose;
 
 use crate::chrome::Chrome;
 use crate::clock::{SessionClock, Speed};
@@ -120,7 +121,7 @@ pub fn film(film: Film, out: &mut Takes) -> Result<Filmed, String> {
                 profile: film.profile,
                 ..Choice::default()
             };
-            let written = diary::beside(&checkpoint);
+            let written = (diary::beside(&checkpoint), whose::hands(&checkpoint));
             let kept = Recording::read(checkpoint, log, film.path, choice)
                 .map_err(|refusal| refusal.to_string())?;
             let skin = Rc::new(Skin::of(kept.root.as_deref(), false));

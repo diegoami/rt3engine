@@ -14,6 +14,8 @@ use engine::track::{distance, WorldPoint, TERRAIN_CELL_UNITS as CELL_UNITS};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
 
+use rt3ctl::whose::{Hands, Whose};
+
 use crate::{shots, words};
 
 /// The kinds of things that can be shown and hidden.
@@ -80,6 +82,8 @@ pub struct Event {
     pub quiet: bool,
     /// How many orders were given by then.
     after: usize,
+    /// It is what an order did, and not what came by itself.
+    ordered: bool,
     of: Of,
 }
 
@@ -134,6 +138,8 @@ pub struct Log {
     stations: BTreeMap<usize, (String, WorldPoint)>,
     /// Whether some of the news has no words yet.
     wordless: bool,
+    /// Who gave the orders.
+    hands: Hands,
     /// Changes whenever the list does.
     pub changes: u64,
 }
@@ -141,6 +147,21 @@ pub struct Log {
 impl Log {
     pub fn events(&self) -> &[Event] {
         &self.events
+    }
+
+    /// Says who gave the orders of the game.
+    pub fn tell_hands(&mut self, hands: Hands) {
+        if self.hands != hands {
+            self.hands = hands;
+            self.changes += 1;
+        }
+    }
+
+    /// Whose doing an event is, in words; `None` where nobody ordered it, and in a game that one
+    /// played alone.
+    pub fn whose(&self, event: &Event) -> Option<&'static str> {
+        let order = event.after.checked_sub(1).filter(|_| event.ordered)?;
+        self.hands.of(order).map(Whose::words)
     }
 
     /// Reads what is new in the session. Call it after each order and each tick: a storm and
@@ -161,7 +182,11 @@ impl Log {
         for index in self.orders..session.orders().len() {
             let order = &session.orders()[index].order;
             self.orders = index + 1;
+            let known = self.events.len();
             self.read_order(order, session);
+            for event in self.events.iter_mut().skip(known) {
+                event.ordered = true;
+            }
         }
         self.tick = session.tick();
     }
@@ -201,6 +226,7 @@ impl Log {
             at,
             quiet: false,
             after: self.orders,
+            ordered: false,
             of,
         });
     }
@@ -628,6 +654,7 @@ impl Log {
             at: None,
             quiet: false,
             after: entry.after,
+            ordered: false,
             of: Of::Other,
         };
         self.events.insert(index, event);

@@ -61,6 +61,7 @@ use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
 use crate::wins::{self, Wins};
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
+use rt3ctl::whose::{self, Played};
 
 pub mod campaign;
 
@@ -389,15 +390,35 @@ impl Pair {
         };
     }
 
+    /// Who played it.
+    pub fn played(&self) -> Played {
+        whose::played(&self.checkpoint)
+    }
+
+    /// Writes down what the bot and the player beside it did, and says who gave the orders.
+    pub fn write_down(&self, lines: &[String], host: &SessionHost) {
+        if let Err(error) = whose::append(&self.checkpoint, lines) {
+            eprintln!("rt3play: the record of the game cannot be written: {error}");
+        }
+        self.tell_hands(host);
+    }
+
+    /// Says who gave the orders of the game, for its log.
+    pub fn tell_hands(&self, host: &SessionHost) {
+        host.tell_hands(whose::hands(&self.checkpoint));
+    }
+
     /// Takes a state away whose name was given to another.
     fn take_away(&self) {
         self.forget_its_sign();
         let save = self.checkpoint.with_extension("gms");
         let diary = path_beside(&self.checkpoint);
+        let record = whose::path_beside(&self.checkpoint);
         let files = [
             &self.title,
             &self.views,
             &self.beside,
+            &record,
             &self.note,
             &self.checkpoint,
             &self.log,
@@ -471,6 +492,7 @@ pub struct Game {
     pub about: Result<About, String>,
     /// The number of the bot's game, for one that it began.
     pub bot: Option<u64>,
+    pub played: Played,
     /// The name the player kept it under. Such a state stays as it is: going on from it makes a
     /// new game.
     pub state: Option<String>,
@@ -682,6 +704,7 @@ impl Shelf {
         all.into_iter()
             .map(|(_, state, pair)| Game {
                 state,
+                played: pair.played(),
                 about: pair.about(root, self.profile),
                 bot: (Diary::is_beside(&pair.checkpoint)
                     && Diary::of(&pair.checkpoint).is_of_the_bots_own())
@@ -855,8 +878,10 @@ impl Shelf {
                 host,
             ));
         }
-        if let Err(why) = pair.leave_the_campaign() {
-            return Err(refused(why, chrome, host));
+        if !campaign::counts_for_the_campaign(Played::Bot) {
+            if let Err(why) = pair.leave_the_campaign() {
+                return Err(refused(why, chrome, host));
+            }
         }
         chrome.close_all(&mut host);
         let written = Diary::of(&pair.checkpoint);
@@ -865,6 +890,7 @@ impl Shelf {
             host.hand_over(None);
             return Err(refused(why, chrome, host));
         }
+        pair.tell_hands(&host);
         Ok(Shown {
             chrome,
             host,
@@ -889,6 +915,7 @@ impl Shelf {
                 self.make_the_folder()?;
                 let map = host.session().world().map_name.clone();
                 let pair = self.next_pair(map.trim_end_matches(".gmp"));
+                let _ = whose::copy(&recording[0], &pair.checkpoint);
                 let store = SessionStore::branch(
                     recording.clone(),
                     [pair.checkpoint.clone(), pair.log.clone()],
@@ -901,6 +928,7 @@ impl Shelf {
             }
             (None, None) => return Err("There is no game to take over.".to_string()),
         };
+        pair.tell_hands(host);
         shown.chrome.set_watching(None);
         shown.chrome.forget_news();
         // The launcher opens a game without a note to see what it is.
@@ -2084,18 +2112,23 @@ impl Launcher {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
                 Ok(about) => (
-                    match game.bot {
-                        _ if game.state.is_some() => {
-                            let title = game.state.as_deref().unwrap_or_default();
-                            format!("\"{title}\", {}, {}", about.scenario, about.date)
-                        }
-                        Some(number) => {
-                            format!("{}, bot {number}, {}", about.scenario, about.date)
-                        }
-                        None if game.pair.is_of_the_campaign() => {
-                            format!("{}, campaign, {}", about.scenario, about.date)
-                        }
-                        None => format!("{}, {}", about.scenario, about.date),
+                    {
+                        let title = game.state.as_ref().map(|title| format!("\"{title}\""));
+                        let campaign = title.is_none() && game.pair.is_of_the_campaign();
+                        let whose = match (game.bot, game.played) {
+                            (Some(number), _) => Some(format!("bot {number}")),
+                            (None, Played::Together) => Some("together".to_string()),
+                            (None, Played::Bot) => Some("partly the bot's".to_string()),
+                            (None, Played::Alone) => None,
+                        };
+                        let parts = [
+                            title,
+                            Some(about.scenario.clone()),
+                            campaign.then(|| "campaign".to_string()),
+                            whose,
+                            Some(about.date.clone()),
+                        ];
+                        parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
                     },
                     about.outcome.clone(),
                 ),
@@ -2903,14 +2936,22 @@ impl Launcher {
                 pair,
                 about: Ok(about),
                 bot,
+                played,
                 ..
             }) => (
                 format!(
                     "{}This game has {} order{} and is kept as {}. Continue opens it paused, as it \
                      was saved. A new game never replaces it.",
-                    bot.map_or(String::new(), |number| {
-                        format!("The bot began it, as its game {number}. ")
-                    }),
+                    match (bot, played) {
+                        (Some(number), _) => {
+                            format!("The bot began it, as its game {number}. ")
+                        }
+                        (None, Played::Bot) => "The bot played a part of it. ".to_string(),
+                        (None, Played::Together) => {
+                            "You played it together with the bot. ".to_string()
+                        }
+                        (None, Played::Alone) => String::new(),
+                    },
                     about.orders,
                     if about.orders == 1 { "" } else { "s" },
                     pair.name

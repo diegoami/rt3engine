@@ -97,6 +97,15 @@ impl Mark {
     }
 }
 
+/// Whether a game of the campaign counts, by who played it. This is the only place that says so:
+/// whether one that is won together with the bot is to count is the owner's to decide (#776).
+pub(super) fn counts_for_the_campaign(played: Played) -> bool {
+    match played {
+        Played::Alone | Played::Together => true,
+        Played::Bot => false,
+    }
+}
+
 /// What was reached on this machine, in a file beside the saved games.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Record {
@@ -188,6 +197,7 @@ impl Pair {
 
     /// Has what is written of a game that this one is made from.
     pub(super) fn write_as(&self, other: &Path, session: &Session) {
+        let _ = whose::copy(other, &self.checkpoint);
         let written = Diary::of(other);
         if Diary::is_beside(other) {
             let _ = written.save(&self.checkpoint, session.orders().len());
@@ -223,7 +233,7 @@ impl Pair {
         let dir = self
             .checkpoint
             .parent()
-            .filter(|_| self.is_of_the_campaign());
+            .filter(|_| self.is_of_the_campaign() && counts_for_the_campaign(self.played()));
         let Some(dir) = dir else { return Ok(()) };
         let map = session.world().map_name.trim_end_matches(".gmp");
         Record::beside(dir).note(map, mark)

@@ -10,6 +10,7 @@ use engine::track::distance;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
 };
+use rt3ctl::whose::{self, Played, Whose};
 use rt3play::chrome::{Control, MenuDo, MenuPage, PlanDo, PlanOption, PlanView, Roll, Who};
 use rt3play::host::planned::Planned;
 use rt3play::keys::PlanKey;
@@ -573,11 +574,14 @@ impl Both {
         self.window.host.session().built_stations().len()
     }
 
+    /// Whether it asks, with all of its choices there: a test that answers before plays another
+    /// game each time.
     fn asks(&self) -> bool {
         let chrome = &self.window.chrome;
         // What the map tells lies over the plan, and is read first.
         let free = chrome.news_sheet().is_none();
-        free && chrome.plan_in_hand().is_some() && !self.beside.thinks() && !self.beside.reckons()
+        let busy = self.beside.thinks() || self.beside.reckons() || self.beside.more_come();
+        free && chrome.plan_in_hand().is_some() && !busy
     }
 }
 
@@ -782,6 +786,9 @@ fn who_decides(decides: [Decides; 7], holds: impl Fn(&Session)) {
             both.take();
         }
     }
+    let game = dir.join("session.json");
+    whose::append(&game, &both.beside.take_written()).expect("written");
+    both.window.host.tell_hands(whose::hands(&game));
     both.window.host.read_log();
     let session = both.window.host.session();
     holds(session);
@@ -792,6 +799,9 @@ fn who_decides(decides: [Decides; 7], holds: impl Fn(&Session)) {
         .filter(|words| words.starts_with("A station at"))
         .count();
     assert_eq!(told, session.built_stations().len());
+    // What it did without a word.
+    let mut whose = log.events().iter().filter_map(|one| log.whose(one));
+    assert!(whose.any(|one| one == "By the bot itself."));
     drop(log);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1227,6 +1237,7 @@ fn a_scenario_is_won_together_with_the_bot() {
     // What is still to be done once, in this order, each as soon as a question allows it.
     let mut to_do = vec!["build", "close", "another", "change", "no"];
     let mut asked = 0;
+    let mut written = Vec::new();
     let over = |both: &Both| both.window.host.session().outcome() != Outcome::Pending;
     loop {
         both.until("it asks, or the game is decided", |both| {
@@ -1240,6 +1251,7 @@ fn a_scenario_is_won_together_with_the_bot() {
             continue;
         }
         asked += 1;
+        written.extend(both.beside.take_written());
         let view = both.window.chrome.plan().expect("asked").clone();
         let lines: Vec<bool> = (both.window.host.planned().iter())
             .map(|one| !one.lines.is_empty() && one.stations.len() == 2)
@@ -1310,9 +1322,64 @@ fn a_scenario_is_won_together_with_the_bot() {
     );
     assert!(matches!(session.outcome(), Outcome::Medal { .. }));
     assert!(to_do.is_empty(), "{to_do:?}");
+    // Who gave each order is written down, and the log says it.
+    written.extend(both.beside.take_written());
+    both.window.host.save().expect("kept");
+    let game = dir.join("session.json");
+    whose::append(&game, &written).expect("written");
+    if let Some(to) = std::env::var_os("RT3_WON_KEPT") {
+        for file in ["session.json", "orders.jsonl", "played-together.jsonl"] {
+            std::fs::copy(dir.join(file), std::path::Path::new(&to).join(file)).expect("kept");
+        }
+    }
+    assert_eq!(whose::played(&game), Played::Together);
+    let hands = whose::hands(&game);
+    let orders = both.window.host.session().orders();
+    let count = |whose| {
+        let of = (0..orders.len()).filter(|one| hands.of(*one) == Some(whose));
+        of.collect::<Vec<usize>>()
+    };
+    let many = [Whose::You, Whose::Taken, Whose::Bot].map(|whose| count(whose).len());
+    println!("by you, taken, by the bot: {many:?} of {}", orders.len());
+    // Two stations, track, a train and where it goes: these the player gave by hand.
+    let of_mine = count(Whose::You);
+    assert_eq!(of_mine.len(), 5, "{of_mine:?}");
+    assert!(many[1] > 50 && many[2] > 50, "{many:?}");
+    let lines = whose::lines(&game);
+    let answers = lines.iter().filter(|one| one["what"] == "asked");
+    let answers: Vec<String> = answers.map(|one| one["answer"].to_string()).collect();
+    assert!(answers.iter().any(|one| one == "\"no\""));
+    assert!(answers.iter().any(|one| one.contains("changed")));
+    assert!(answers.iter().any(|one| one == "{\"take\":2}"));
+    both.window.host.tell_hands(hands);
+    both.window.host.read_log();
+    {
+        let log = both.window.host.log();
+        let log = log.borrow();
+        let told = |begins: &str| {
+            let event = log
+                .events()
+                .iter()
+                .find(|one| one.words.starts_with(begins));
+            event.and_then(|one| log.whose(one))
+        };
+        assert_eq!(told("A station at"), Some("By you."));
+        let taken = log.events().iter().filter_map(|one| log.whose(one));
+        assert!(taken.filter(|one| one.starts_with("Proposed")).count() > 20);
+        // A train that arrives was ordered by nobody.
+        let arrives = log
+            .events()
+            .iter()
+            .find(|one| one.words.contains("arrives"));
+        assert_eq!(arrives.and_then(|one| log.whose(one)), None);
+    }
     both.poll(Vec::new());
     assert!(both.window.chrome.result_open());
     shot(&mut both.window, "won-medal");
+    both.click(Control::Continue);
+    both.click(Control::Log);
+    settle(&mut both.window, both.now);
+    shot(&mut both.window, "won-log");
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

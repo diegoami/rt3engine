@@ -109,6 +109,12 @@ It holds from the next question on, and in your next game too. What the map itse
 Leave the game as usual. *Continue* on the start screen brings it back with the bot beside you, and to the same question, if one was open. What you were changing and had
 not taken is forgotten. *Save as* keeps the game without the bot; click *Together* there again.
 
+## Who did what
+
+- **The log** (`H`) says under each thing that was ordered whose it was: *By you*, *Proposed by the bot, taken by you* or *By the bot itself*. So does a film of the game, and a game that is watched from its first order.
+- **The list of kept games** keeps them apart: *together* stands at a game that you played with the bot beside you, and *partly the bot's* at one that you handed to it for a time. Nothing stands at one that you played alone.
+- What the bot offered and what you answered is kept beside the game in `<name>.record`, a text file. It stays on your computer; whoever improves the bot can use it if you give it to them.
+
 ## If you would rather not wait
 
 `Esc`, *Options*, *Windows that open by themselves*, **While the bot asks, the game: Goes on**. The plan then comes as a small button at the right, and the clock runs. What

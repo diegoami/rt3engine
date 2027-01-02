@@ -15,6 +15,7 @@ use rt3ctl::player::together::{
     self as bot, Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn,
     Who,
 };
+use rt3ctl::whose::{self, Whose};
 
 use crate::chrome::{Chrome, Control, List, PlanDo, PlanOption, PlanView};
 use crate::clock::SessionClock;
@@ -276,6 +277,10 @@ pub struct Beside {
     /// It can be told how much it asks, and what it was told last.
     levels: bool,
     decided: Option<(Asks, [Decides; 7])>,
+    /// The orders of the choice that the player took, until the bot has given them.
+    taken: Vec<SessionOrder>,
+    /// What goes into the record of the game ([`rt3ctl::whose`]).
+    written: Vec<String>,
 }
 
 impl Beside {
@@ -345,6 +350,8 @@ impl Beside {
             kept: None,
             levels: P::LEVELS,
             decided: None,
+            taken: Vec::new(),
+            written: Vec::new(),
         }
     }
 
@@ -374,6 +381,11 @@ impl Beside {
     /// What it has to know again, once after each of its turns.
     pub fn take_kept(&mut self) -> Option<String> {
         self.kept.take()
+    }
+
+    /// What is new for the record of the game, once.
+    pub fn take_written(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.written)
     }
 
     /// Whether a change is being reckoned.
@@ -424,6 +436,7 @@ impl Beside {
                 self.waits = false;
                 self.show(None, chrome, host);
                 chrome.bot_thinks(false);
+                chrome.bot_looked_at(None);
                 return;
             }
         }
@@ -468,6 +481,7 @@ impl Beside {
         if chrome.planned() != self.drawn {
             self.draw_on_the_map(chrome, host);
         }
+        chrome.bot_looked_at(self.month);
         chrome.bot_thinks(self.waits);
         chrome.bot_did(&self.did);
     }
@@ -522,13 +536,31 @@ impl Beside {
             }
             Err(_) => return self.look_again(host),
         };
+        let (known, mut whose) = (host.session().orders().len(), Vec::new());
         for order in turn.orders {
-            if let Err(why) = host.obey(order) {
+            // What was taken comes first, with what the bot built to look among it.
+            let of_the_choice = self.taken.iter().position(|one| *one == order);
+            let done = host.obey(order);
+            if host.session().orders().len() > known + whose.len() {
+                whose.push(match of_the_choice {
+                    Some(nth) => {
+                        self.taken.remove(nth);
+                        Whose::Taken
+                    }
+                    None => Whose::Bot,
+                });
+            }
+            if let Err(why) = done {
                 chrome.announce_news(&format!("The bot could not go on: {why}"), now_ms);
                 break;
             }
         }
         host.read_log();
+        self.taken.clear();
+        if !whose.is_empty() || !turn.did.is_empty() {
+            let line = whose::gave(host.session(), &whose, &turn.did);
+            self.written.push(line);
+        }
         self.did.extend(turn.did);
         // All of its orders are in the game now.
         let _ = self.ask.send(Ask::Keep);
@@ -547,6 +579,7 @@ impl Beside {
             self.did
                 .extend(open.proposal.choices.first().map(|one| one.words.clone()));
             let session = Box::new(host.session().clone());
+            self.write_down(open, &Answer::Take(0), true, chrome, host);
             return self.send(Ask::Answer(session, id, Answer::Take(0)));
         }
         self.show(open, chrome, host);
@@ -663,8 +696,30 @@ impl Beside {
             }
             _ => return,
         };
+        self.write_down(&open, &answer, what == PlanDo::TakeAll, chrome, host);
+        // What nobody saw is the bot's own, and this was seen.
+        self.taken = match &answer {
+            Answer::Take(nth) | Answer::Changed(nth, _) => {
+                open.now(*nth).map_or(Vec::new(), |one| one.orders.clone())
+            }
+            Answer::No => Vec::new(),
+        };
         let session = Box::new(host.session().clone());
         self.send(Ask::Answer(session, open.proposal.id, answer));
+    }
+
+    /// Keeps what was offered and what was said to it. `all` where the month was left to the bot.
+    fn write_down(
+        &mut self,
+        open: &Open,
+        answer: &Answer,
+        all: bool,
+        chrome: &Chrome,
+        host: &SessionHost,
+    ) {
+        let asks = chrome.options().asks.words();
+        let line = whose::answered(host.session(), &open.proposal, asks, answer, all);
+        self.written.push(line);
     }
 
     /// Asks what a choice comes to with one of its knobs turned.

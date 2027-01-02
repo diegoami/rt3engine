@@ -258,9 +258,15 @@ impl Chrome {
     }
 
     /// The lines of an event, as wide as there is room.
-    fn lines_of(&self, event: &Event, room: i64) -> Vec<(String, Rgb)> {
+    fn lines_of(&self, log: &Log, event: &Event, room: i64) -> Vec<(String, Rgb)> {
         let mut lines = Vec::new();
-        for (words, ink) in [(&event.words, paint::INK), (&event.why, paint::MUTED)] {
+        let whose = log.whose(event).unwrap_or_default().to_string();
+        let all = [
+            (&event.words, paint::INK),
+            (&event.why, paint::MUTED),
+            (&whose, paint::PAID),
+        ];
+        for (words, ink) in all.into_iter().filter(|(words, _)| !words.is_empty()) {
             let mut broken = self.skin.wrap(&self.board, Face::Body, words, room);
             if broken.len() > MOST_LINES {
                 broken.truncate(MOST_LINES);
@@ -292,7 +298,7 @@ impl Chrome {
         let events: Vec<&Event> = events.filter(|one| self.shows_topic(one.topic)).collect();
         let (mut high, mut shown) = (0, 0);
         for event in &events {
-            high += self.lines_of(event, room).len().max(1) as i64 * step;
+            high += self.lines_of(&log, event, room).len().max(1) as i64 * step;
             if high > place.h {
                 break;
             }
@@ -322,7 +328,7 @@ impl Chrome {
         let events = events.filter(|(_, one)| self.shows_topic(one.topic));
         let (mut rows, mut y) = (Vec::new(), top);
         for (index, event) in events.skip(self.book.first) {
-            let lines = self.lines_of(event, room);
+            let lines = self.lines_of(&log, event, room);
             let h = lines.len().max(1) as i64 * step;
             if y + h > bottom {
                 break;
