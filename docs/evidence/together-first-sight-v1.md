@@ -47,4 +47,20 @@ and 44 *something new* until 1915. On *Very fast*, without reading, the 29 years
 12. The card of an industry under the pointer lies half under the panel when the view moves there.
 13. *A test won gold, on an easier level* on the start screen: words of ours. A player wants to know whether the scenario can be won.
 
+## The same game again, with all of this mended
+
+Texas Tea once more in the program itself, at 1280x800 and with *The large things*, begun with *Play with the bot: yes*. The first question was answered by hand, the others by a script that took the bot's choice each time, and *Sure* to Mexico.
+
+| | before | after |
+|---|---|---|
+| The end | gold, August 1917 | gold, August 1917 |
+| Questions | 84 | 68 |
+| of them with one way and *Wait* | 41 | 32 |
+
+- Mexico's question had no star, and Enter did nothing until an answer was chosen.
+- No window opened for a new locomotive or industry. The original's ledger of each year still does; *Options* can turn it off.
+- That it saves was said in May 1913 (*$3.4M of $15.0M so far, 1915 at this pace*) and in June 1917 (*$13.4M, 1918 at this pace*). The first was two years too early, and nothing was said in between.
+
+**Seen now, for the bot (Track A):** it borrows where the cash would do. In March 1905 there were $605K, and it took up $500K to buy a logging camp for $170K, *for the logging camp*. A newcomer asks why. In 15 questions something was bought with a loan, and in 12 of them it cost less than the loan brought.
+
 Pictures (private, for they show the original's art): `rt3drive:rt3engine/graphics-reference/together-first-sight-2027-01-02`, all 84 questions, the steps of the beginning before and after, and the end.

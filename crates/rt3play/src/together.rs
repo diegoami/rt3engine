@@ -128,9 +128,6 @@ enum Told {
 /// How the question is called where all of a month's money goes by one answer.
 const MONTHS_MONEY: &str = "Where to put this month";
 
-/// So the bot's word begins that it saves for the medal, among what it did.
-const SAVES: &str = "The bot keeps money together";
-
 /// What is paid back in more years than these is no good business.
 const LATE: f64 = 15.0;
 
@@ -671,12 +668,10 @@ impl Beside {
             self.written.push(line);
         }
         // What it only says is no deed: it stands in the corner, and in the log.
-        let (says, did): (Vec<_>, Vec<_>) =
-            (turn.did.into_iter()).partition(|words| words.starts_with(SAVES));
-        for words in says {
-            host.say_in_log(&words);
+        for words in &turn.says {
+            host.say_in_log(words);
         }
-        self.did.extend(did);
+        self.did.extend(turn.did);
         // All of its orders are in the game now.
         let _ = self.ask.send(Ask::Keep);
         self.orders = host.session().orders().len();

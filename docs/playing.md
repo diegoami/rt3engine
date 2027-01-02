@@ -22,15 +22,19 @@ only read.
 4. **Or let the bot play a new game**: choose a scenario with *Other*, then *Watch the bot*. This
    game is kept, and *Watch* beside *Continue* shows it again. With a number typed beside it the bot
    plays one certain game: [ten that are worth watching](games-worth-watching.md).
-5. **Or play yourself**: *Play* and the scenario's name. *Take over* goes on with a game that you watch.
+5. **Or play with the bot beside you**: choose a scenario with *Other*, set *Play with the bot* to
+   *yes*, and click *Play*. It proposes, and you choose: [Playing together with the bot](together.md).
+6. **Or play yourself**: *Play* and the scenario's name. *Take over* goes on with a game that you watch.
 
-**Who is playing?** While the bot plays, the bar says *The bot plays* and has the keys of a recorder: slower, pause or go on (`P`), faster,
-to the next thing, and a year on, with the speed beside them. *Take over* stands where your own game has *Let the bot play*.
-Without these it is your turn. That button, also in the menu (`Esc`), hands your game to the bot from where it stands. It plays on with
-your money, and *Take over* gives the game back to you, as often as you like. A few maps the bot cannot play; the button says why.
+**Who is playing?** In your own game the bar at the top has three buttons, and the one that holds is lit: *I play*, *Together* and
+*Bot plays*. You can change at any time, as often as you like.
 
-**Or play together with it:** *Together* in the bar has the bot sit beside you. It asks you before the large things, with several ways to
-choose from, and does the small ones itself: [Playing together with the bot](together.md).
+- *Together* has the bot sit beside you. It asks you before the large things, with several ways to choose from, and does the small ones itself.
+- *Bot plays* hands your game to the bot, with your money, once you have said that you mean it. Then the bar has the keys of a recorder:
+  slower, pause or go on (`P`), faster, to the next thing, and a year on, with the speed beside them. *Take over* gives the game back to you.
+
+In a window narrower than 1,000 pixels the same stands in the menu (`Esc`): *Play together with the bot* and *Let the bot play*. A few maps
+the bot cannot play: there the three buttons are missing, and *Let the bot play* in the menu says why.
 
 ## Your first line
 
@@ -62,9 +66,15 @@ map stands the best you reached on it: a medal, or a black ribbon after a loss. 
 begin on this page count, and games that go on from a state of one. A game of *Play*, of the bot or
 of a sandbox does not.
 
+**With the bot beside you** (*Play with the bot: yes* on this page, or *Together* in the game) a game counts, and its medal is marked: *together*
+stands beside it on this page, and the sheet at the end says so too. Win the same medal or a better one alone,
+and the mark goes. If the better one was won together, the page says both: *gold, together; silver alone*.
+So the owner decided on 2027-01-02. A game that you hand to the bot (*Bot plays*) does not count any more.
+
 *Resign this scenario* in the menu (`Esc`) goes back there and counts as a loss, until you do better;
 the game itself is kept. At the end of such a game the card has a button *Campaign* beside *Continue*.
-The results are in `campaign.txt` beside the saved games. In the original these maps are in the
+The results are in `campaign.txt` beside the saved games. How they were won, alone or together, stands in
+`campaign-together.txt`: an older version of the program does not know it, and keeps every medal. In the original these maps are in the
 campaign alone; here they are under *Other* too.
 
 ## Keep a state under a name

@@ -21,6 +21,8 @@ impl Chrome {
         add(self.briefing, "briefing");
         add(self.plan_opens(), "plan of the month");
         add(self.deciding_page().is_some(), "who decides");
+        // A script that plays waits for the bot too.
+        add(self.bot_is_busy(), "the bot at work");
         let news = match self.news_sheet() {
             None => String::new(),
             Some(Sheet::Status) => "how it stands".to_string(),

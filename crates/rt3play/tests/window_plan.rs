@@ -458,6 +458,7 @@ impl Partner for MadeUp {
         let did = orders.iter().map(|_| "A station has a name".to_string());
         Turn {
             goes_on: false,
+            says: Vec::new(),
             did: did.collect(),
             orders,
             proposal: asks.then(|| Proposal {
@@ -513,6 +514,7 @@ impl Partner for MadeUp {
         Ok(Turn {
             orders,
             goes_on: false,
+            says: Vec::new(),
             did: Vec::new(),
             proposal: None,
         })
@@ -1150,7 +1152,7 @@ fn no_answer_to_the_map_is_chosen_beforehand() {
                 proposal: self
                     .question(session.month(), 0)
                     .filter(|_| self.1 != u32::MAX),
-                did: vec![SAYS.to_string()],
+                says: vec![SAYS.to_string()],
                 ..turn
             }
         }
@@ -1162,6 +1164,7 @@ fn no_answer_to_the_map_is_chosen_beforehand() {
                 self.1 = u32::MAX;
                 return Ok(Turn {
                     goes_on: false,
+                    says: Vec::new(),
                     did: Vec::new(),
                     orders: Vec::new(),
                     proposal: None,

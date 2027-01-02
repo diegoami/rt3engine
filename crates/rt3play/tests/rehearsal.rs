@@ -16,12 +16,13 @@ use common::*;
 use engine::money::Deal;
 use engine::services::Serves;
 use engine::session::Outcome;
-use rt3play::chrome::{Control, List, MenuDo, MenuPage, Rect};
+use rt3play::chrome::{Control, List, MenuDo, MenuPage, PlanDo, Rect};
 use rt3play::clock::Speed;
 use rt3play::drawing::Renderer;
-use rt3play::launch::{Launcher, Play, Shelf, Started, Target};
+use rt3play::launch::{Launcher, Pair, Play, Shelf, Started, Target, OFFERS};
 use rt3play::options::Options;
 use rt3play::railway::BankPage;
+use rt3play::together::Beside;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -97,6 +98,8 @@ fn a_restart_after_the_medal_is_no_interruption_before_the_purchase() {
 const GO_WEST: &str = "go-west";
 const OPENING_YEARS: &str = "opening-years";
 const START_SCREEN: &str = "start-screen";
+/// Played together with the bot; `tools/windows-smoke.ps1` alone knows it.
+const TOGETHER: &str = "together";
 
 /// The plan's one line per step, and where its pictures go.
 struct Plan {
@@ -168,6 +171,9 @@ struct Process<'a> {
     t_ms: u64,
     /// Round all that stood in the world's corner so far: it fades by the clock on the wall.
     corner: Option<Rect>,
+    pair: Pair,
+    /// The bot beside the player, where the game has one.
+    bot: Option<Beside>,
 }
 
 impl<'a> Process<'a> {
@@ -219,7 +225,7 @@ impl<'a> Process<'a> {
         let Started {
             mut chrome,
             mut host,
-            ..
+            pair,
         } = launcher
             .open(Play {
                 width,
@@ -237,6 +243,12 @@ impl<'a> Process<'a> {
             plan.drawn = renderer.draw(&mut host);
         }
         chrome.set_options(plan.options);
+        // As the program does: the bot is beside the player where the game says so.
+        chrome.tell_partner(rt3ctl::player::why_not(host.session()).is_none());
+        let bot = pair.beside().map(|known| {
+            let kept = Some(known.as_str()).filter(|known| !known.is_empty());
+            Beside::of_the_bot(host.session(), kept).expect("it plays along")
+        });
         let window = Window {
             chrome,
             host,
@@ -248,10 +260,15 @@ impl<'a> Process<'a> {
             part,
             t_ms: 0,
             corner: None,
+            pair,
+            bot,
         };
         let name = format!("{target:?}").to_lowercase();
         process.window.poll(&pointer(Some(at), false, 0.0, 1));
-        process.record(&name, at, "", true);
+        match process.bot.is_some() {
+            true => process.stands(&name, at),
+            false => process.record(&name, at, "", true),
+        }
         process
     }
 
@@ -364,6 +381,9 @@ impl<'a> Process<'a> {
 
     /// Quits by the file menu, which saves.
     fn quit(mut self) -> Held {
+        if self.bot.is_some() {
+            self.does("file", Control::File);
+        }
         self.file("quit", Control::Quit);
         assert!(self.window.chrome.quitting());
         self.window.host.save().expect("kept");
@@ -378,6 +398,98 @@ impl<'a> Process<'a> {
         let railway = self.window.host.railway();
         let joined = railway.stations.iter().filter(|station| station.joined);
         joined.map(|station| station.id).collect()
+    }
+}
+
+/// Playing together: whatever the player does is a click, after which the window comes to stand
+/// still again, at once or at what the next days bring. The bot works as the days begin, and the
+/// player answers while the clock stands, so that each of these states is the same in the real
+/// program, whatever its clock does.
+impl Process<'_> {
+    /// One look of the window with the pointer resting, and the bot's after it.
+    fn look(&mut self, at: (f32, f32)) {
+        self.t_ms += 40;
+        let poll = pointer(Some(at), false, 0.0, self.t_ms);
+        self.window.poll(&poll);
+        let Window {
+            chrome,
+            host,
+            clock,
+        } = &mut self.window;
+        let bot = self.bot.as_mut().expect("it sits there");
+        bot.step(chrome, host, clock, self.t_ms);
+        let written = bot.take_written();
+        if !written.is_empty() {
+            self.pair.write_down(&written, host);
+        }
+        if let Some(known) = bot.take_kept() {
+            self.pair.keep_beside(Some(&known));
+        }
+    }
+
+    /// Goes on until nothing moves any more, and records how the window stands then.
+    fn stands(&mut self, name: &str, at: (f32, f32)) {
+        let (mut quiet, mut looks) = (0, 0);
+        // The words in the middle have gone by then, and what is pointed at is told.
+        while quiet < 60 || self.window.chrome.banner().is_some() {
+            self.look(at);
+            looks += 1;
+            assert!(looks < 100_000, "{name}: it does not come to rest");
+            let chrome = &self.window.chrome;
+            let busy = chrome.open().iter().any(|one| one == "the bot at work");
+            if busy {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            // Put aside, the question holds the clock too.
+            let asks = chrome.plan().is_some() || !chrome.open().is_empty();
+            let halts = self.window.clock.paused() || asks;
+            quiet = if busy || !halts { 0 } else { quiet + 1 };
+        }
+        let date = self.window.host.session().date().expect("a date");
+        let month = date.year * 12 + u32::from(date.month);
+        let mut more = format!(", \"stands\": {month}");
+        // Without a question its strip is only a shade over the world.
+        let asks = self.window.chrome.plan().is_some();
+        if let Some(panel) = self.window.chrome.plan_rect().filter(|_| asks) {
+            // The sea moves behind its wooden frame, and shines through.
+            const FRAME: i64 = 6;
+            let (x, y) = (panel.x + FRAME, panel.y + FRAME);
+            let (w, h) = (panel.w - 2 * FRAME, panel.h - 2 * FRAME);
+            more += &format!(", \"panel\": [{x}, {y}, {w}, {h}]");
+        }
+        self.record(name, at, &more, true);
+    }
+
+    /// A click on a control, and what comes of it.
+    fn does(&mut self, name: &str, control: Control) {
+        let rect = self.window.chrome.rect_of(control);
+        let (x, y) = rect
+            .unwrap_or_else(|| panic!("{name}: {control:?} is shown"))
+            .centre();
+        let at = (x as f32, y as f32);
+        self.t_ms += 1_000;
+        self.window.click(at, self.t_ms);
+        self.stands(name, at);
+    }
+
+    /// Reads and closes what the days brought beside the bot's questions. How many it were.
+    fn reads(&mut self) -> usize {
+        let mut read = 0;
+        while !self.window.chrome.open().is_empty() && self.window.chrome.plan().is_none()
+            || self.window.chrome.news_sheet().is_some()
+        {
+            let shown = |control| self.window.chrome.rect_of(control).is_some();
+            let close = [Control::CloseNews, Control::LeaveNew];
+            let close = close.into_iter().find(|one| shown(*one));
+            let close = close.unwrap_or_else(|| panic!("{:?}", self.window.chrome.open()));
+            self.does("read", close);
+            read += 1;
+        }
+        read
+    }
+
+    fn month(&self) -> u32 {
+        self.window.host.session().month()
     }
 }
 
@@ -945,4 +1057,123 @@ fn the_opening_years_of_eastern_canada_are_played_with_costs() {
     let orders: Vec<usize> = runs.iter().map(|(_, closed)| closed.orders).collect();
     assert_eq!(orders, [4, 11, 12, 12]);
     assert!(runs.iter().all(|(_, closed)| closed.outcome == "pending"));
+}
+
+/// Some years of a scenario together with the bot, from the start screen on and by the mouse
+/// alone: another way is looked at, a train changed, the panel put aside, one question refused
+/// and a month left to the bot; the game is closed at a question and opened at it, and once more
+/// at the end.
+fn together() -> Option<Vec<(Held, Held)>> {
+    const YEARS: u32 = 5;
+    let home = std::env::var_os("RT3_HOME").map(PathBuf::from)?;
+    let name = "together-1280x960";
+    let dir = std::env::temp_dir().join(format!("rt3play-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut plan = Plan::new(TOGETHER, name, (1280, 960));
+    let mut runs = Vec::new();
+    let does = Control::Plan;
+
+    let offer = OFFERS.iter().position(|offer| offer.map == "British Isles");
+    let first = [
+        ("scenarios", Target::Another),
+        ("other-scenario", Target::Offer(offer.expect("offered"))),
+        ("with-the-bot", Target::WithTheBot),
+    ];
+    let mut game = Process::started(&mut plan, &dir, &home, "begin", &first, Target::New);
+    assert!(game.bot.is_some(), "it is beside the player from the start");
+    let opened = game.held();
+    assert_eq!((opened.orders, opened.tick), (0, 0));
+    assert_eq!(game.open(), ["briefing"]);
+    game.does("start", Control::Start);
+    game.reads();
+    assert_eq!(game.open(), ["plan of the month"]);
+    // The first question: another way, the bot's again, a shorter train.
+    let view = game.window.chrome.plan().expect("asked").clone();
+    game.does("another-way", does(PlanDo::Show(2)));
+    let train = view.options.iter().position(|one| !one.knobs.is_empty());
+    let train = train.expect("a line with a train");
+    game.does("the-line", does(PlanDo::Show(train)));
+    game.does("change", does(PlanDo::Change));
+    let knobs = &view.options[train].knobs;
+    let cars = knobs.iter().position(|[what, _]| what == "Cars");
+    game.does("fewer-cars", does(PlanDo::Less(cars.expect("it has cars"))));
+    let now = game.window.chrome.plan().expect("asked").options[train].clone();
+    assert!(now.before.is_some(), "the line says what it was");
+    game.does("done", does(PlanDo::Change));
+    game.does("take", does(PlanDo::Take));
+    assert!(game.held().orders > 0, "it is built at once");
+    game.reads();
+    if game.open().is_empty() {
+        game.does("very-fast", Control::Speed(Speed::VeryFast));
+    }
+    let mut to_do = vec!["who-decides", "aside", "no", "leave-it"];
+    while !to_do.is_empty() {
+        game.reads();
+        assert_eq!(game.open(), ["plan of the month"]);
+        assert!(game.month() < YEARS * 12, "left to do: {to_do:?}");
+        match to_do.remove(0) {
+            "who-decides" => {
+                game.does("who-decides", does(PlanDo::Deciding));
+                assert_eq!(game.open(), ["who decides"]);
+                game.does("decided", does(PlanDo::Decided));
+                game.does("take", does(PlanDo::Take));
+            }
+            "aside" => {
+                game.does("look-at-the-map", does(PlanDo::Fold));
+                game.does("back-to-it", does(PlanDo::Fold));
+                game.does("take", does(PlanDo::Take));
+            }
+            "no" => game.does("no", does(PlanDo::None)),
+            _ => {
+                game.does("leave-it", does(PlanDo::TakeAll));
+                game.does("yes-all", does(PlanDo::TakeAll));
+            }
+        }
+        if game.window.clock.paused() && game.open().is_empty() {
+            game.does("very-fast", Control::Speed(Speed::VeryFast));
+        }
+    }
+    game.reads();
+    let asked = game.window.chrome.plan().expect("asked").clone();
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The second: the same question is there, and the years go on.
+    let mut game = Process::start(&mut plan, &dir, &home, "go-on", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[0].1, "what was closed is what is opened");
+    game.reads();
+    let again = game.window.chrome.plan().expect("it asks again").clone();
+    assert_eq!((&again.ask, &again.options), (&asked.ask, &asked.options));
+    game.does("very-fast", Control::Speed(Speed::VeryFast));
+    while game.month() < YEARS * 12 {
+        game.does("take", does(PlanDo::Take));
+        game.reads();
+        assert_eq!(game.open(), ["plan of the month"]);
+    }
+    let closed = game.quit();
+    runs.push((opened, closed));
+
+    // The third: all of it is back, and looking changes nothing.
+    let mut game = Process::start(&mut plan, &dir, &home, "return", Target::Continue);
+    let opened = game.held();
+    assert_eq!(opened, runs[1].1);
+    game.reads();
+    assert_eq!(game.open(), ["plan of the month"]);
+    let closed = game.quit();
+    assert_eq!(closed, opened, "looking changes nothing");
+    runs.push((opened, closed));
+    plan.write();
+    let _ = std::fs::remove_dir_all(&dir);
+    Some(runs)
+}
+
+#[test]
+fn some_years_are_played_together_with_the_bot() {
+    let Some(runs) = together() else {
+        eprintln!("RT3_HOME unset; skipping the rehearsal with the bot");
+        return;
+    };
+    assert_eq!(runs.len(), 3);
+    assert!(runs[1].1.orders > runs[0].1.orders);
 }

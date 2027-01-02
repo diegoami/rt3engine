@@ -117,6 +117,8 @@ pub(super) struct Menu {
     leaves: bool,
     /// Whether the game is of the campaign, and then whether it has ended.
     campaign: Option<bool>,
+    /// What the campaign keeps of its map, once it has ended.
+    medal: Option<String>,
     /// The player left it for the campaign, and whether they gave it up.
     left: Option<bool>,
     /// Why the bot cannot play on, as it was when that was asked.
@@ -199,6 +201,17 @@ impl Chrome {
     /// Tells the menu whether the game is of the campaign, and then whether it has ended.
     pub fn tell_campaign(&mut self, ended: Option<bool>) {
         self.menu.campaign = ended;
+    }
+
+    /// What the campaign keeps of this map, for the sheet at the end: `gold, together`.
+    pub fn tell_medal(&mut self, kept: Option<String>) {
+        self.menu.medal = kept;
+    }
+
+    /// The same as the sheet says it.
+    pub fn medal_words(&self) -> Option<String> {
+        let kept = self.menu.medal.as_ref().filter(|_| self.leads_back())?;
+        Some(format!("In the campaign: {kept}."))
     }
 
     /// Whether the player left the game for the campaign, and then whether they gave it up.

@@ -299,6 +299,13 @@ impl Chrome {
         self.plan_desk.mine = true;
     }
 
+    /// Whether the bot thinks, looks for other ways, or reckons one anew.
+    pub(super) fn bot_is_busy(&self) -> bool {
+        let plan = self.plan.as_ref();
+        let more = plan.is_some_and(|plan| plan.more || plan.options.iter().any(|one| one.reckons));
+        self.plan_desk.thinks || more
+    }
+
     /// Whether the map asks: the bot weighs none of the answers.
     fn map_asks(&self) -> bool {
         let plan = self.plan.as_ref();
@@ -740,7 +747,8 @@ impl Chrome {
             let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
             let cut = !asks && self.name_is_cut(one, row) && one.lines.is_empty();
             // What goes on in a second line stands in from the first.
-            let first = "Click an answer, and what there is to know of it stands here.".to_string();
+            let first =
+                "Click the answer that you want to give. The bot has no advice here.".to_string();
             let unread = PlanOption {
                 lead: first,
                 ..PlanOption::default()

@@ -1658,7 +1658,6 @@ impl Launcher {
         launcher.search = search;
         launcher.change(profile, boxes);
         launcher.offer_the_last();
-        launcher.reset_computer_players();
         // A save that was given is looked into at once.
         if launcher.search.save.is_some() && launcher.root.is_ok() {
             launcher.of_the_original = true;
@@ -1761,6 +1760,7 @@ impl Launcher {
             offers().position(|one| one.map == played)
         });
         self.offer = at.unwrap_or(0);
+        self.reset_computer_players();
     }
 
     /// Optional players are chosen for the current map and installation.
@@ -1883,7 +1883,10 @@ impl Launcher {
 
     /// Whether the bot can play the map that is proposed.
     fn bot_can(&self) -> bool {
-        !matches!(OFFERS[self.offer].map, SCENARIO | BY_ORDERS)
+        let map = self
+            .stage()
+            .map_or(OFFERS[self.offer].map, |stage| stage.map);
+        !matches!(map, SCENARIO | BY_ORDERS)
     }
 
     /// Whether a new game begins with the bot beside the player.
@@ -2918,6 +2921,9 @@ impl Launcher {
                 };
                 let pair = shelf.create_with(&root, stage.map, true, SEED, choices)?;
                 pair.sign_for_the_campaign()?;
+                if self.with_the_bot() {
+                    pair.keep_beside(Some(""));
+                }
                 pair
             }
             Choice::Continue(index) => self

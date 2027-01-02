@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     One command that plays Go West! to its medal in the real window on this Windows PC,
-    with the real mouse pointer, at three sizes, and leaves pictures to look at.
+    with the real mouse pointer, at three sizes, then five years of the British Isles
+    together with the bot, and leaves pictures to look at.
 
 .DESCRIPTION
         powershell -ExecutionPolicy Bypass -File tools\windows-play.ps1
@@ -15,7 +16,7 @@
     in GOG's place. -Bin takes programs that are built already. -StartOnly clicks through
     the start screen alone, which needs no game. -Renderer cpu has the processor draw.
     -Only plays one of the games again, as -Only sandbox-640x480 (or costs-800x600,
-    sandbox-1280x960). A window that is moved or covered by accident is put back.
+    sandbox-1280x960, together-1280x960). A window that is moved or covered by accident is put back.
 
     Exit code 0: every check that was made passed; the pictures that were not
     compared are named. 1: some failed. 2: this desktop lets no program move
@@ -101,7 +102,7 @@ try {
 }
 
 $names = @("start-640x480", "start-800x600")
-if (-not $StartOnly) { $names += "sandbox-640x480", "costs-800x600", "sandbox-1280x960" }
+if (-not $StartOnly) { $names += "sandbox-640x480", "costs-800x600", "sandbox-1280x960", "together-1280x960" }
 if ($Only) {
     if ($Only -notin $names) { throw "-Only is one of: $($names -join ', ')" }
     $names = @($Only)

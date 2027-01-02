@@ -213,6 +213,7 @@ fn main() {
             turn.did
                 .iter()
                 .for_each(|one| eprintln!("by itself: {one}"));
+            turn.says.iter().for_each(|one| eprintln!("it says: {one}"));
         }
         let mut wait = since.elapsed().as_secs_f64();
         give(&mut game, &turn);
