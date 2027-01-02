@@ -73,7 +73,7 @@ Trains that **you** buy or send are yours: the bot leaves them alone.
 
 At the foot of the panel stands what the bot asks about. Click it, or click *Together* in the bar once more, or go to *Options*, *Windows that open by themselves*:
 
-- **The large things:** a new line, an industry, rights, another company, a loan, and what costs more than a quarter of your cash. So it is at first. About 3 questions a year, on some maps up to 7.
+- **The large things:** a new line, an industry, rights, another company, a loan, and what costs more than a quarter of your cash. So it is at first. About 3 questions a year, on some maps up to 6.
 - **Everything:** each step by itself. About 10 a year, up to 21.
 - **What the medal hangs on:** only what the medal asks for beyond money, and what the map asks. Less than one a year, up to 4.
 
