@@ -57,6 +57,11 @@ impl Asks {
         }
     }
 
+    /// The one of this word in the file, which is the bot's own word for it too.
+    pub fn named(word: &str) -> Option<Asks> {
+        Asks::ALL.into_iter().find(|one| one.word() == word)
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Asks::Large => "The large things",
@@ -79,16 +84,6 @@ impl Asks {
             Asks::Large => "What costs much of your money, or ties you for years.",
             Asks::Everything => "Each line, train, loan and purchase.",
             Asks::Medal => "Only what brings the medal nearer, or puts it at risk.",
-        }
-    }
-
-    /// How often that is. The figures of the first and the last are the plan's until the bot's
-    /// own are counted (#776).
-    pub fn often(self) -> &'static str {
-        match self {
-            Asks::Large => "four to six times a year",
-            Asks::Everything => "about 20 times a year",
-            Asks::Medal => "seldom",
         }
     }
 }
@@ -291,8 +286,7 @@ impl Options {
                 "new-recipes" => options.new_recipes = value != "line",
                 "plan" => options.plan_waits = value == "waits",
                 "bot-asks" => {
-                    let one = Asks::ALL.into_iter().find(|one| one.word() == value);
-                    options.asks = one.unwrap_or(options.asks);
+                    options.asks = Asks::named(value).unwrap_or(options.asks);
                 }
                 "bot-decides" => {
                     for (area, word) in options.decides.iter_mut().zip(value.split(' ')) {

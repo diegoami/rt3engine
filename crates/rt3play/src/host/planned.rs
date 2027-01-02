@@ -16,8 +16,10 @@ pub struct Planned {
     pub lines: Vec<Vec<WorldPoint>>,
     /// Its stations.
     pub stations: Vec<WorldPoint>,
-    /// The building it is about.
-    pub building: Option<WorldPoint>,
+    /// The buildings it is about.
+    pub buildings: Vec<WorldPoint>,
+    /// The number it has in the list, or `None` for its place here.
+    pub number: Option<usize>,
 }
 
 /// How high the view of a plan stands over the ground, in degrees.
@@ -43,17 +45,22 @@ impl SessionHost {
         &self.planned.0
     }
 
+    /// Whether all of one lies in this part of the world's picture already.
+    pub fn sees_planned(&self, [x, y, w, h]: [f64; 4], nth: usize) -> bool {
+        let points = self.planned.0.get(nth).map_or(Vec::new(), Planned::points);
+        points.into_iter().all(|at| {
+            self.screen(at)
+                .is_some_and(|at| at.0 >= x && at.0 <= x + w && at.1 >= y && at.1 <= y + h)
+        })
+    }
+
     /// Moves the view so that all of them, or one, lie in this part of the world's picture, nearer or
     /// farther as that needs. Whether there is such a view.
     pub fn look_over_planned(&mut self, [x, y, w, h]: [f64; 4], only: Option<usize>) -> bool {
-        let of = |one: &Planned| {
-            let lines = one.lines.iter().flatten().chain(&one.stations);
-            lines.copied().chain(one.building).collect::<Vec<_>>()
-        };
         self.planned_room = Some([x, y, w, h]);
         let chosen = self.planned.0.iter().enumerate();
         let chosen = chosen.filter(|(nth, _)| only.is_none_or(|only| only == *nth));
-        let all: Vec<WorldPoint> = chosen.flat_map(|(_, one)| of(one)).collect();
+        let all: Vec<WorldPoint> = chosen.flat_map(|(_, one)| one.points()).collect();
         let Some(first) = all.first().copied() else {
             return true;
         };
@@ -145,49 +152,81 @@ impl SessionHost {
                 overlay::mark(frame, at, ink);
             }
         }
-        // Its number stands in the middle of its line, or at its building.
-        let middle = one.lines.first().and_then(|line| {
+        // Its number stands in the middle of its lines, and at its buildings.
+        let middle = |line: &Vec<WorldPoint>| {
             let half = crate::shots::length(line) / 2.0;
             let parts = 1..line.len();
             let mut after = parts.filter(|end| crate::shots::length(&line[..=*end]) >= half);
             let [from, to] = after.next().map(|end| [line[end - 1], line[end]])?;
             Some([(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0])
-        });
-        let Some(at) = one.building.or(middle).and_then(|at| self.screen(at)) else {
-            return;
         };
+        let buildings = one.buildings.iter().copied();
+        let buildings = buildings.filter_map(|at| Some((self.screen(at)?, true)));
+        let lines = one.lines.iter().filter_map(middle);
+        let lines = lines.filter_map(|at| Some((self.screen(at)?, false)));
+        let all: Vec<((f64, f64), bool)> = buildings.chain(lines).collect();
+        let digit = one.number.unwrap_or(nth + 1).to_string();
+        let edge = |at| self.planned_room.and_then(|room| at_the_edge(room, at));
+        let mut shown: Vec<(f64, f64)> = Vec::new();
+        for (at, building) in all.iter().filter(|(at, _)| edge(*at).is_none()) {
+            // A building and its coin are not covered.
+            let at = match building {
+                true => (at.0 - 26.0, at.1 - 22.0),
+                false => *at,
+            };
+            // A line may be laid in several pieces: one number is enough for them.
+            if shown
+                .iter()
+                .all(|one| (one.0 - at.0).hypot(one.1 - at.1) > 50.0)
+            {
+                number(frame, at, ink, &digit);
+                shown.push(at);
+            }
+        }
         // One that lies outside the free part of the view stands at its edge, with a tip that
         // points to it.
-        let at = match self.planned_room.and_then(|room| at_the_edge(room, at)) {
-            Some((mut edge, toward)) => {
-                // Several may lie that way: they stand under each other.
-                let near = |one: &(f64, f64), at: (f64, f64)| {
-                    (one.0 - at.0).abs() < 26.0 && (one.1 - at.1).abs() < 25.0
-                };
-                while taken.iter().any(|one| near(one, edge)) {
-                    edge.1 += 25.0;
-                }
-                taken.push(edge);
-                overlay::tip(frame, edge, toward, ink);
-                edge
-            }
-            // A building and its coin are not covered.
-            None if one.building.is_some() => (at.0 - 26.0, at.1 - 22.0),
-            None => at,
+        // All of the one in hand, and of another only where nothing of it is seen.
+        let away = all.iter().filter_map(|(at, _)| edge(*at));
+        let most = match (in_hand, shown.is_empty()) {
+            (true, _) => 4,
+            (false, true) => 1,
+            (false, false) => 0,
         };
-        overlay::badge(frame, at, ink);
-        let (x, y) = (at.0.round() as i64, at.1.round() as i64);
-        let digit = (nth + 1).to_string();
-        text::draw(
-            frame,
-            &digit,
-            x - 4,
-            y - 6,
-            2,
-            NUMBER,
-            i64::from(frame.width),
-        );
+        let near = |one: &(f64, f64), at: (f64, f64)| {
+            (one.0 - at.0).abs() < 26.0 && (one.1 - at.1).abs() < 25.0
+        };
+        let mut own: Vec<(f64, f64)> = Vec::new();
+        for (mut at, toward) in away {
+            // Two things of it that lie the same way need one.
+            if own.len() == most || own.iter().any(|one| near(one, at)) {
+                continue;
+            }
+            // Several may lie that way: they stand under each other.
+            while taken.iter().any(|one| near(one, at)) {
+                at.1 += 25.0;
+            }
+            taken.push(at);
+            own.push(at);
+            overlay::tip(frame, at, toward, ink);
+            number(frame, at, ink, &digit);
+        }
     }
+}
+
+impl Planned {
+    /// All that has to be seen of it.
+    fn points(&self) -> Vec<WorldPoint> {
+        let lines = self.lines.iter().flatten();
+        let all = lines.chain(&self.stations).chain(&self.buildings);
+        all.copied().collect()
+    }
+}
+
+fn number(frame: &mut Frame, at: (f64, f64), ink: Rgb, digit: &str) {
+    overlay::badge(frame, at, ink);
+    let (x, y) = (at.0.round() as i64, at.1.round() as i64);
+    let end = i64::from(frame.width);
+    text::draw(frame, digit, x - 4, y - 6, 2, NUMBER, end);
 }
 
 /// Where the way from the middle of a room to a point outside it leaves the room, and in which

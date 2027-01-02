@@ -56,7 +56,7 @@ fn line_on(copy: &mut Session, towns: [[f64; 2]; 2]) -> Option<(Planned, f64)> {
     let planned = Planned {
         lines,
         stations: stations[many - 2..].to_vec(),
-        building: None,
+        ..Planned::default()
     };
     Some((planned, before - copy.player().cash))
 }
@@ -149,10 +149,11 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
         cash: "$1,100K".to_string(),
         no_until: Some("March 1830".to_string()),
         note: String::new(),
+        more: false,
         options,
     };
     let of_works = Planned {
-        building: Some(works.at),
+        buildings: vec![works.at],
         ..Planned::default()
     };
     let all = vec![first.1, second.1, of_works, Planned::default()];
@@ -190,6 +191,7 @@ fn question() -> PlanView {
         cash: "$640K".to_string(),
         no_until: None,
         note: String::new(),
+        more: false,
         options,
     }
 }
@@ -347,6 +349,8 @@ struct MadeUp {
     asked: usize,
     choices: Vec<Choice>,
     thought: std::time::Duration,
+    /// Choices that come one by one after the first and waiting.
+    later: Vec<Choice>,
     /// What it was told of how much it asks, and who decides.
     told: Heard,
 }
@@ -421,6 +425,7 @@ impl MadeUp {
             ],
             thought: std::time::Duration::from_millis(30),
             told: Default::default(),
+            later: Vec::new(),
         }
     }
 
@@ -458,11 +463,25 @@ impl Partner for MadeUp {
                     about: "first line".to_string(),
                 },
                 area: Area::Lines,
+                more: !self.later.is_empty(),
                 no_until: Some((1830, 3)),
                 title: "Where shall the first line go?".to_string(),
                 choices: self.choices.clone(),
             }),
         }
+    }
+
+    fn more(&mut self, id: &Id) -> Result<Proposal, Refused> {
+        std::thread::sleep(self.thought * 10);
+        self.choices.push(self.later.remove(0));
+        Ok(Proposal {
+            id: id.clone(),
+            area: Area::Lines,
+            no_until: None,
+            title: "Where shall the first line go?".to_string(),
+            choices: self.choices.clone(),
+            more: !self.later.is_empty(),
+        })
     }
 
     fn nudge(&self, _: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
@@ -529,7 +548,8 @@ impl Both {
                 self.window.read_on(self.now);
             }
             // While it thinks no time passes in the game.
-            while self.beside.thinks() || self.beside.reckons() {
+            let busy = |one: &Beside| one.thinks() || one.reckons() || one.more_come();
+            while busy(&self.beside) {
                 std::thread::sleep(std::time::Duration::from_millis(1));
                 self.poll(Vec::new());
             }
@@ -541,6 +561,12 @@ impl Both {
         self.now += 40;
         self.window.click_control(control, self.now);
         self.poll(Vec::new());
+    }
+
+    /// Takes the one in hand, once the list has stood still for as long as a click needs.
+    fn take(&mut self) {
+        self.now += 600;
+        self.click(TAKE);
     }
 
     fn built(&self) -> usize {
@@ -638,6 +664,67 @@ fn a_line_is_changed_and_taken_and_the_game_goes_on() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The bot's own choice comes at once and the others after it: no number changes and no button
+/// moves while they come, and one can answer before they are there.
+#[test]
+fn the_others_come_one_by_one() {
+    let Some((mut both, dir)) = both("more") else {
+        return;
+    };
+    let made = MadeUp::of(both.window.host.session());
+    both.beside = Beside::with(move || {
+        let [first, second, wait] = made.choices.try_into().expect("three");
+        MadeUp {
+            later: vec![second.clone(), second],
+            choices: vec![first, wait],
+            ..made
+        }
+    });
+    both.window.chrome.set_plan(None);
+    let asks = |both: &Both, many: usize| {
+        let plan = both.window.chrome.plan();
+        plan.is_some_and(|plan| plan.options.len() == many)
+    };
+    let wait = |both: &mut Both, many: usize| {
+        for _ in 0..2_000 {
+            if asks(both, many) && !both.beside.thinks() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            both.poll(Vec::new());
+        }
+        panic!("never {many}: {:?}", both.window.chrome.plan());
+    };
+    wait(&mut both, 2);
+    assert!(both.beside.more_come());
+    let take = both.window.chrome.rect_of(TAKE);
+    shot(&mut both.window, "more-2");
+    wait(&mut both, 3);
+    shot(&mut both.window, "more-3");
+    assert_eq!(both.window.chrome.rect_of(TAKE), take, "no button moves");
+    // Waiting is the nought, and the second way is number 2.
+    both.poll(vec![HostKey::LookAgain(0)]);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(1));
+    both.poll(vec![HostKey::LookAgain(2)]);
+    assert_eq!(both.window.chrome.plan_in_hand(), Some(2));
+    wait(&mut both, 4);
+    assert!(!both.beside.more_come());
+    assert_eq!(
+        both.window.chrome.plan_in_hand(),
+        Some(2),
+        "it stays in hand"
+    );
+    shot(&mut both.window, "more-4");
+    // The list closes up now: a click that was meant for what stood there does nothing.
+    both.click(TAKE);
+    assert!(both.asks() && both.built() == 0);
+    both.now += 600;
+    both.click(TAKE);
+    both.until("the line is built", |both| both.built() == 2);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The bot itself keeps to who decides: in a year and a half it lays no line and asks of none
 /// where the player does that, and buys industry without a word where it is to. (The other way
 /// round it does not yet: what it does with money under *Lines* may be an industry, #776.)
@@ -678,7 +765,7 @@ fn the_bot_keeps_to_who_decides() {
             println!("{} {}", view.when, view.ask);
             let words = ["Where to put money", "An industry", "Trains"];
             assert!(!words.iter().any(|one| view.ask.starts_with(one)));
-            both.click(TAKE);
+            both.take();
         }
     }
     let session = both.window.host.session();
@@ -738,9 +825,10 @@ fn one_says_what_the_bot_asks_about() {
     both.poll(Vec::new());
     let options = both.window.chrome.options();
     assert_eq!((options.asks, options.decides), (Asks::Medal, areas));
-    // The bot hears it before the next thing it is asked, and its question is still there.
-    assert!(both.asks() && both.window.chrome.rect_of(TAKE).is_some());
-    both.click(TAKE);
+    // The bot hears it, and asks again what it still has to.
+    both.until("it asks again", Both::asks);
+    assert!(both.window.chrome.rect_of(TAKE).is_some());
+    both.take();
     both.until("the line is built", |both| both.built() == 2);
     assert_eq!(last(), (Asks::Medal, areas));
     // The bar's button leads there too where nothing is asked, and Esc closes it.
@@ -828,7 +916,7 @@ fn the_game_goes_on_beside_a_plan_where_that_is_wanted() {
     assert!(both.window.chrome.rect_of(TAKE).is_none());
     shot(&mut both.window, "wired-waits");
     both.click(Control::Plan(PlanDo::Fold));
-    both.click(TAKE);
+    both.take();
     both.until("the line is built", |both| both.built() == 2);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
@@ -937,7 +1025,7 @@ fn five_years_are_played_together_with_the_bot() {
         let knobs = view.options.iter().position(|one| !one.knobs.is_empty());
         let nth = match knobs.filter(|_| !changed) {
             Some(nth) => nth,
-            None if asked % 3 == 0 => 1.min(count - 1),
+            None if asked % 3 == 0 => 2.min(count - 1),
             None => 0,
         };
         both.click(Control::Plan(PlanDo::Show(nth)));
@@ -976,7 +1064,7 @@ fn five_years_are_played_together_with_the_bot() {
         }
         let before = both.window.host.session().orders().len();
         let since = std::time::Instant::now();
-        both.click(TAKE);
+        both.take();
         both.until("it goes on", |both| !both.beside.thinks());
         let waited = since.elapsed().as_secs_f64();
         let given = both.window.host.session().orders().len() - before;
@@ -1100,16 +1188,17 @@ fn a_scenario_is_won_together_with_the_bot() {
         beside,
         now: 0,
     };
-    both.click(Control::Start);
     let options = rt3play::options::Options {
         new_engines: false,
         new_industry: false,
         new_recipes: false,
         records: false,
         yearly_ledger: false,
+        asks: Asks::Everything,
         ..both.window.chrome.options()
     };
     both.window.chrome.set_options(options);
+    both.click(Control::Start);
     both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
     // What is still to be done once, in this order, each as soon as a question allows it.
     let mut to_do = vec!["build", "close", "another", "change", "no"];
@@ -1141,13 +1230,13 @@ fn a_scenario_is_won_together_with_the_bot() {
             }
             Some("close") => {
                 both.close_and_open(&dir);
-                both.click(TAKE);
+                both.take();
                 "close"
             }
             Some("another") if money => {
-                both.click(Control::Plan(PlanDo::Show(1)));
+                both.click(Control::Plan(PlanDo::Show(2)));
                 shot(&mut both.window, "won-another");
-                both.click(TAKE);
+                both.take();
                 "another"
             }
             Some("change") if knobs.is_some() => {
@@ -1167,15 +1256,16 @@ fn a_scenario_is_won_together_with_the_bot() {
                     both.window.chrome.banner()
                 );
                 shot(&mut both.window, "won-changed");
-                both.click(TAKE);
+                both.take();
                 "change"
             }
             Some("no") if money => {
+                both.now += 600;
                 both.click(Control::Plan(PlanDo::None));
                 "no"
             }
             _ => {
-                both.click(TAKE);
+                both.take();
                 ""
             }
         };

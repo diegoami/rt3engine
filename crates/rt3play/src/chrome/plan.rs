@@ -32,7 +32,31 @@ pub struct PlanView {
     pub no_until: Option<String>,
     /// A word on the choices as a whole, such as what is not among them.
     pub note: String,
+    /// Others are still being looked for.
+    pub more: bool,
     pub options: Vec<PlanOption>,
+}
+
+/// Besides waiting so many choices come at the most.
+const MOST: usize = 4;
+
+impl PlanView {
+    /// The number of an option, which it keeps when others come: waiting has none but 0, and
+    /// stands last.
+    pub fn number(&self, nth: usize) -> usize {
+        let before = self.options.iter().take(nth).filter(|one| !one.waits);
+        match self.options.get(nth).is_some_and(|one| one.waits) {
+            true => 0,
+            false => before.count() + 1,
+        }
+    }
+
+    /// The options in the order they stand in.
+    fn in_order(&self) -> Vec<usize> {
+        let mut all: Vec<usize> = (0..self.options.len()).collect();
+        all.sort_by_key(|nth| self.options[*nth].waits);
+        all
+    }
 }
 
 /// One way to decide it.
@@ -43,6 +67,10 @@ pub struct PlanOption {
     pub full: String,
     /// Where it is several things, a line for each.
     pub lines: Vec<String>,
+    /// It is to wait.
+    pub waits: bool,
+    /// What is said of it first: whether it is all of the month's money, or this alone.
+    pub lead: String,
     /// Its figures are being reckoned anew.
     pub reckons: bool,
     /// It answers a question of the map.
@@ -108,6 +136,8 @@ pub enum Who {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct PlanDesk {
     pub open: usize,
+    /// When the buttons stood elsewhere last: a click just then was meant for another.
+    pub moved: Option<u64>,
     /// The first line of it that shows.
     pub first: usize,
     pub changing: bool,
@@ -141,7 +171,12 @@ struct Parts {
     buttons: Vec<Placed>,
     /// Beside the lines of the one in hand, where they are too many.
     bar: Option<Bar>,
+    /// Its words have hardly any room.
+    cramped: bool,
 }
+
+/// So many lines of the words on the one in hand show at the least, and at the most.
+const SHOWN: [usize; 2] = [4, 9];
 
 impl Chrome {
     /// Shows what is to be decided, or nothing any more. The bot's own choice is in hand.
@@ -177,8 +212,13 @@ impl Chrome {
     }
 
     /// The same decision with other figures: what is in hand stays there.
-    pub fn renew_plan(&mut self, plan: PlanView) {
+    pub fn renew_plan(&mut self, plan: PlanView, now_ms: u64) {
+        let take = |chrome: &Chrome| chrome.rect_of(Control::Plan(PlanDo::Take));
+        let was = take(self);
         self.plan = Some(plan);
+        if take(self) != was {
+            self.plan_desk.moved = Some(now_ms);
+        }
     }
 
     /// Tells the window that the player and the bot play together.
@@ -255,9 +295,10 @@ impl Chrome {
         self.plan.is_some() && open && self.deciding.is_none()
     }
 
-    pub(super) fn plan_has(&self, nth: usize) -> bool {
-        let plan = self.plan.as_ref().filter(|_| self.plan_opens());
-        plan.is_some_and(|plan| nth < plan.options.len())
+    /// The option with this number, while the panel is open.
+    pub(super) fn plan_numbered(&self, number: usize) -> Option<usize> {
+        let plan = self.plan.as_ref().filter(|_| self.plan_opens())?;
+        (0..plan.options.len()).find(|nth| plan.number(*nth) == number)
     }
 
     /// What a key does in it.
@@ -328,7 +369,13 @@ impl Chrome {
     }
 
     /// Does what can be done here; the rest is for who asks.
-    pub(super) fn do_in_plan(&mut self, what: PlanDo) {
+    pub(super) fn do_in_plan(&mut self, what: PlanDo, now_ms: u64) {
+        const MEANT: u64 = 500;
+        let moved = self.plan_desk.moved;
+        let just = moved.is_some_and(|moved| now_ms.saturating_sub(moved) < MEANT);
+        if just && matches!(what, PlanDo::Take | PlanDo::None | PlanDo::TakeAll) {
+            return;
+        }
         match what {
             PlanDo::Deciding => return self.turn_deciding(),
             PlanDo::Decided => {
@@ -398,7 +445,16 @@ impl Chrome {
         }
     }
 
+    /// Where everything stands. Where the window has no room for the picture too it is left out.
     fn plan_parts(&self) -> Option<Parts> {
+        let parts = self.plan_parts_with(true)?;
+        match parts.cramped {
+            true => self.plan_parts_with(false),
+            false => Some(parts),
+        }
+    }
+
+    fn plan_parts_with(&self, pictured: bool) -> Option<Parts> {
         if self.bare() {
             return None;
         }
@@ -471,6 +527,7 @@ impl Chrome {
                     },
                 ],
                 bar: None,
+                cramped: false,
             });
         }
         if self.plan_desk.folded {
@@ -495,6 +552,7 @@ impl Chrome {
                 picture: None,
                 buttons: vec![Placed { rect, ..open }],
                 bar: None,
+                cramped: false,
             });
         }
         let w = self.art(WIDE).min(v.w * 46 / 100);
@@ -525,16 +583,23 @@ impl Chrome {
         // A question of the map has answers without figures, which may be long.
         let asks = plan.options.iter().any(|one| one.answers);
         y = if asks { heads } else { heads + line };
-        let mut rows = Vec::new();
-        for (nth, one) in plan.options.iter().enumerate() {
+        let (mut rows_of, mut coming) = (vec![panel; plan.options.len()], None);
+        for nth in plan.in_order() {
+            let one = &plan.options[nth];
+            // Those that are still to come have their room, so that no button moves.
+            let missing = MOST.saturating_sub(plan.options.iter().filter(|one| !one.waits).count());
+            if one.waits && plan.more && !self.plan_desk.changing {
+                coming = Some(y + self.art(4.0));
+                y += missing as i64 * (line + self.art(8.0));
+            }
             // While one is changed it stands alone: its knobs need the room.
             if self.plan_desk.changing && nth != self.plan_desk.open {
-                rows.push(Rect {
+                rows_of[nth] = Rect {
                     x: panel.x,
                     y,
                     w: 0,
                     h: 0,
-                });
+                };
                 continue;
             }
             let whole = Rect {
@@ -559,10 +624,14 @@ impl Chrome {
                 label: String::new(),
             });
             y = row.bottom();
-            rows.push(row);
+            rows_of[nth] = row;
         }
+        let rows = rows_of;
         let one = plan.options.get(self.plan_desk.open)?;
         let mut words: Vec<Told> = Vec::new();
+        if let Some(y) = coming {
+            words.push(("    more coming...".to_string(), MUTED, y));
+        }
         if !plan.note.is_empty() && !self.plan_desk.changing {
             y += gap / 2;
             for told in self.skin.wrap(&self.board, Face::Body, &plan.note, inner) {
@@ -578,7 +647,7 @@ impl Chrome {
         };
         y = card.y + gap / 2;
         let mut picture = None;
-        if one.train.is_some() || one.building.is_some() {
+        if pictured && (one.train.is_some() || one.building.is_some()) {
             let high = match one.building {
                 Some(_) => self.art(86.0),
                 None => self.art(44.0),
@@ -591,54 +660,61 @@ impl Chrome {
             });
             y += high + gap / 2;
         }
-        // Of many lines so many show that the rest of the card and the buttons have room.
-        let mut bar = None;
-        if !one.lines.is_empty() && !self.plan_desk.changing {
-            let rest = 5 * line + 4 * h + 5 * gap;
-            let room = usize::try_from((bottom - rest - y) / line).unwrap_or(0);
-            let most = room.clamp(3, 8);
+        // All that is said of it, as far as there is room over the buttons; the rest by the bar.
+        let (mut bar, mut cramped) = (None, false);
+        if !self.plan_desk.changing {
+            let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
+            let cut = !asks && self.name_is_cut(one, row) && one.lines.is_empty();
+            // What goes on in a second line stands in from the first.
+            let hangs = one.lines.iter().map(|told| (told, INK, true));
+            let all = (std::iter::once((&one.lead, NOTE, false)).chain(hangs))
+                .chain(cut.then_some((&one.full, MUTED, false)))
+                .chain([(&one.medal, NOTE, false), (&one.why, INK, false)]);
+            let all: Vec<_> = all.filter(|(told, ..)| !told.is_empty()).collect();
             let wrap = |w: i64| {
-                // What goes on in a second line stands in from the first.
-                let (font, room) = (Face::Body, w - self.art(24.0));
-                let all = one.lines.iter().flat_map(|told| {
-                    let lines = self.skin.wrap(&self.board, font, told, room);
-                    let lines = lines.into_iter().enumerate();
-                    lines.map(|(nth, line)| match nth {
-                        0 => line,
-                        _ => format!("    {line}"),
-                    })
-                });
-                all.collect::<Vec<_>>()
+                let mut lines = Vec::new();
+                for (told, ink, hangs) in &all {
+                    let w = if *hangs { w - self.art(24.0) } else { w };
+                    let wrapped = self.skin.wrap(&self.board, Face::Body, told, w);
+                    lines.extend(wrapped.into_iter().enumerate().map(|(nth, line)| {
+                        let line = match nth > 0 && *hangs {
+                            true => format!("    {line}"),
+                            false => line,
+                        };
+                        (line, *ink)
+                    }));
+                }
+                lines
             };
-            let mut all = wrap(inner);
-            if all.len() > most {
+            let did = match (self.plan_did.len(), self.plan_desk.lists) {
+                (0, _) => 0,
+                (_, false) => h,
+                (many, true) => h + many.min(6) as i64 * line,
+            };
+            let rest = 3 * h + 5 * gap + did;
+            let room = usize::try_from((bottom - rest - y) / line).unwrap_or(0);
+            let most = room.clamp(SHOWN[0], SHOWN[1]);
+            let mut lines = wrap(inner);
+            if lines.len() > most {
+                cramped = room < SHOWN[0];
                 let wide = self.art(43.0);
-                all = wrap(inner - wide - gap);
-                let first = self.plan_desk.first.min(all.len() - most);
+                lines = wrap(inner - wide - gap);
+                let first = self.plan_desk.first.min(lines.len() - most);
                 let place = Rect {
                     x: panel.right() - pad - wide,
                     y,
                     w: wide,
                     h: most as i64 * line,
                 };
-                bar = self.bar_of(Roll::Plan, place, [first, most, all.len()]);
+                bar = self.bar_of(Roll::Plan, place, [first, most, lines.len()]);
                 buttons.extend(self.arrows(bar, |by| Control::Plan(PlanDo::Scroll(by))));
-                all = all[first..first + most].to_vec();
+                lines = lines[first..first + most].to_vec();
             }
-            for told in all {
-                words.push((told, INK, y));
+            for (told, ink) in lines {
+                words.push((told, ink, y));
                 y += line;
             }
-            y += gap / 2;
         }
-        let mut write = |text: &str, ink: Rgb, most: usize, y: &mut i64| {
-            let mut lines = self.skin.wrap(&self.board, Face::Body, text, inner);
-            lines.truncate(most);
-            for words_ in lines {
-                words.push((words_, ink, *y));
-                *y += line;
-            }
-        };
         if self.plan_desk.changing {
             let sign = wide("-").max(h);
             for (nth, _) in one.knobs.iter().enumerate() {
@@ -664,15 +740,6 @@ impl Chrome {
                 }
                 y += h + self.art(4.0);
             }
-        } else {
-            // What the row has no room for stands here in full.
-            let row = rows.get(self.plan_desk.open).copied().unwrap_or(card);
-            let cut = !asks && self.name_is_cut(one, row);
-            if cut && !one.full.is_empty() && one.lines.is_empty() {
-                write(&one.full, MUTED, 2, &mut y);
-            }
-            write(&one.medal, NOTE, 2, &mut y);
-            write(&one.why, INK, 3, &mut y);
         }
         y += gap / 2;
         // Take stands large at the left, and what else can be done with this one beside it.
@@ -742,6 +809,7 @@ impl Chrome {
             picture,
             buttons,
             bar,
+            cramped,
         })
     }
 
@@ -813,6 +881,7 @@ impl Chrome {
             picture: None,
             buttons,
             bar: None,
+            cramped: false,
         })
     }
 
@@ -838,6 +907,7 @@ impl Chrome {
             picture: None,
             buttons: Vec::new(),
             bar: None,
+            cramped: false,
         }
     }
 
@@ -939,7 +1009,7 @@ impl Chrome {
         };
         let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
         let mut x = row.x + self.art(10.0);
-        let number = format!("{}", nth + 1);
+        let number = plan.map_or(nth + 1, |plan| plan.number(nth)).to_string();
         write(frame, &number, x, MUTED, row.right());
         x += wide("8");
         // The bot's own choice is marked, whichever is in hand.

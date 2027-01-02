@@ -38,6 +38,11 @@ impl Chrome {
         self.asks_levels = can;
     }
 
+    /// Whether the player is still setting it.
+    pub fn is_deciding(&self) -> bool {
+        self.deciding_page().is_some()
+    }
+
     pub(super) fn open_deciding(&mut self) {
         self.deciding = Some(match self.asks_levels {
             true => DecidingPage::Asks,
@@ -195,11 +200,6 @@ impl Chrome {
             }
             let top = row.y + self.art(4.0);
             self.lamp(frame, row.x + self.art(20.0), top + line / 2, chosen);
-            // How often that is stands at the end of its first line.
-            let often = Asks::ALL[nth].often();
-            let end = row.right() - self.art(10.0);
-            let wide = self.skin.width(&self.board, Face::Body, often);
-            write(frame, often, end - wide, top, MUTED);
             for (at, words) in lines.iter().enumerate() {
                 let ink = match (at, chosen) {
                     (0, true) => NOTE,

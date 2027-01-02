@@ -12,7 +12,8 @@ use client_core::Tool;
 use engine::session::{ScenarioDate, Session, SessionOrder};
 use rt3ctl::player;
 use rt3ctl::player::together::{
-    Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn, Who,
+    self as bot, Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn,
+    Who,
 };
 
 use crate::chrome::{Chrome, Control, List, PlanDo, PlanOption, PlanView};
@@ -30,6 +31,10 @@ pub trait Partner {
     /// What a changed choice comes to. Decides nothing.
     fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused>;
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused>;
+    /// Looks for one more choice of a proposal that says there may be more.
+    fn more(&mut self, _: &Id) -> Result<Proposal, Refused> {
+        Err(Refused::Gone)
+    }
     /// Whether it can be told how much it asks ([`crate::options::Asks`]).
     const LEVELS: bool = false;
     /// How much it asks from the next question on, and who decides in each area.
@@ -40,20 +45,33 @@ pub trait Partner {
     }
 }
 
-impl Partner for Together {
+/// The bot itself.
+struct TheBot {
+    bot: Together,
+    /// How much it asks, as it knows it.
+    asks: Asks,
+}
+
+impl Partner for TheBot {
+    const LEVELS: bool = true;
+
     fn go_on(&mut self, session: &Session) -> Turn {
-        Together::go_on(self, session)
+        self.bot.go_on(session)
     }
 
     fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
-        Together::nudge(self, id, choice, nudges)
+        self.bot.nudge(id, choice, nudges)
     }
 
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused> {
-        Together::answer(self, session, id, answer)
+        self.bot.answer(session, id, answer)
     }
 
-    fn decide(&mut self, _asks: Asks, areas: [Decides; 5]) {
+    fn more(&mut self, id: &Id) -> Result<Proposal, Refused> {
+        self.bot.more(id)
+    }
+
+    fn decide(&mut self, asks: Asks, areas: [Decides; 5]) {
         let all = [
             Area::Lines,
             Area::Trains,
@@ -67,12 +85,21 @@ impl Partner for Together {
                 Decides::Ask => Who::Ask,
                 Decides::Me => Who::Me,
             };
-            Together::who(self, area, who);
+            self.bot.who(area, who);
+        }
+        // It lets go of an open question when it is told, and one that came back with the game
+        // is to stay.
+        if std::mem::replace(&mut self.asks, asks) != asks {
+            self.bot.asks(match asks {
+                Asks::Large => bot::Asks::LargeThings,
+                Asks::Everything => bot::Asks::Everything,
+                Asks::Medal => bot::Asks::TheMedal,
+            });
         }
     }
 
     fn keep(&self) -> Option<String> {
-        Some(Together::keep(self).to_string())
+        Some(self.bot.keep().to_string())
     }
 }
 
@@ -88,7 +115,12 @@ enum Told {
     Turn(Result<Turn, Refused>),
     Choice(usize, Box<Result<Choice, Refused>>),
     Kept(Option<String>),
+    /// The open proposal with one choice more.
+    More(Box<Proposal>),
 }
+
+/// How the question is called where all of a month's money goes by one answer.
+const MONTHS_MONEY: &str = "Where to put this month";
 
 /// What is paid back in more years than these is no good business.
 const LATE: f64 = 15.0;
@@ -251,7 +283,27 @@ impl Beside {
         let (tell, told) = channel();
         std::thread::spawn(move || {
             let mut partner = make();
-            for one in asked {
+            // The proposal whose other choices are looked for while nothing else is to be done.
+            let mut more: Option<Id> = None;
+            loop {
+                let next = match &more {
+                    None => asked.recv().map_err(|_| TryRecvError::Disconnected),
+                    Some(_) => asked.try_recv(),
+                };
+                let one = match (next, &more) {
+                    (Ok(one), _) => one,
+                    (Err(TryRecvError::Empty), Some(id)) => {
+                        let found = partner.more(id);
+                        more = more.filter(|_| found.as_ref().is_ok_and(|one| one.more));
+                        if let Ok(found) = found {
+                            if tell.send(Told::More(Box::new(found))).is_err() {
+                                return;
+                            }
+                        }
+                        continue;
+                    }
+                    _ => return,
+                };
                 let answer = match one {
                     Ask::Decide(asks, areas) => {
                         partner.decide(asks, areas);
@@ -266,6 +318,10 @@ impl Beside {
                         Told::Turn(partner.answer(&session, &id, answer))
                     }
                 };
+                if let Told::Turn(turn) = &answer {
+                    let asks = turn.as_ref().ok().and_then(|turn| turn.proposal.as_ref());
+                    more = asks.filter(|one| one.more).map(|one| one.id.clone());
+                }
                 if tell.send(answer).is_err() {
                     return;
                 }
@@ -300,8 +356,16 @@ impl Beside {
         Ok(Beside::with(move || {
             // What another version wrote, or beside another game, is not read.
             let known = kept.and_then(|text| text.parse().ok());
-            let again = known.and_then(|known| Together::again(&session, &known));
-            again.unwrap_or_else(|| Together::begin(&session).expect("it was asked whether it can"))
+            let again = known.and_then(|known| {
+                let bot = Together::again(&session, &known)?;
+                let asks = known["asks"].as_str().and_then(Asks::named);
+                Some((bot, asks.unwrap_or_default()))
+            });
+            let (bot, asks) = again.unwrap_or_else(|| {
+                let bot = Together::begin(&session).expect("it was asked whether it can");
+                (bot, Asks::default())
+            });
+            TheBot { bot, asks }
         }))
     }
 
@@ -314,6 +378,12 @@ impl Beside {
     pub fn reckons(&self) -> bool {
         let open = self.open.as_ref();
         open.is_some_and(|open| open.sent.is_some())
+    }
+
+    /// Whether other choices may come still.
+    pub fn more_come(&self) -> bool {
+        let open = self.open.as_ref().filter(|_| !self.waits);
+        open.is_some_and(|open| open.proposal.more)
     }
 
     /// Whether it thinks.
@@ -334,12 +404,14 @@ impl Beside {
         chrome.tell_levels(self.levels);
         let options = chrome.options();
         let decided = Some((options.asks, options.decides));
-        if self.decided != decided {
+        let others = self.decided != decided && !chrome.is_deciding();
+        if others {
             self.decided = decided;
             let _ = self.ask.send(Ask::Decide(options.asks, options.decides));
         }
         match self.told.try_recv() {
             Ok(Told::Kept(kept)) => self.kept = kept,
+            Ok(Told::More(proposal)) => self.take_more(*proposal, chrome, host, now_ms),
             Ok(Told::Turn(turn)) => self.take_turn(turn, chrome, host, now_ms),
             Ok(Told::Choice(nth, choice)) => self.take_choice(nth, *choice, chrome, host, now_ms),
             Err(TryRecvError::Empty) => {}
@@ -352,6 +424,10 @@ impl Beside {
                 chrome.bot_thinks(false);
                 return;
             }
+        }
+        // What is open may be asked no more, or be a part of another question.
+        if others && self.open.is_some() && !self.waits {
+            self.ask_anew(chrome, host);
         }
         if let Some(what) = chrome.take_plan_answer() {
             self.answer(what, chrome, host, clock, now_ms);
@@ -381,7 +457,10 @@ impl Beside {
         host.leave_room(chrome.beside_the_plan());
         let hand = chrome.plan_in_hand();
         if self.apart && self.open.is_some() && hand != self.seen {
-            host.look_over_planned(chrome.beside_the_plan(), hand);
+            let free = chrome.beside_the_plan();
+            if !hand.is_some_and(|hand| host.sees_planned(free, hand)) {
+                host.look_over_planned(free, hand);
+            }
             self.seen = hand;
         }
         if chrome.planned() != self.drawn {
@@ -398,6 +477,29 @@ impl Beside {
     fn look_again(&mut self, host: &SessionHost) {
         self.orders = host.session().orders().len();
         self.send(Ask::GoOn(Box::new(host.session().clone())));
+    }
+
+    /// Has it ask the same decision again, and not one more.
+    fn ask_anew(&mut self, chrome: &mut Chrome, host: &mut SessionHost) {
+        self.nth = self.nth.saturating_sub(1);
+        self.show(None, chrome, host);
+        self.look_again(host);
+    }
+
+    /// Another choice has come: what is there stays as it is.
+    fn take_more(
+        &mut self,
+        proposal: Proposal,
+        chrome: &mut Chrome,
+        host: &mut SessionHost,
+        now_ms: u64,
+    ) {
+        // One that is answered already needs none.
+        let open = self.open.as_mut().filter(|_| !self.waits);
+        if let Some(open) = open.filter(|open| open.proposal.id == proposal.id) {
+            open.proposal = proposal;
+            self.refresh(chrome, host, now_ms);
+        }
     }
 
     /// Gives the game its orders, and shows what it asks then.
@@ -448,7 +550,9 @@ impl Beside {
         self.show(open, chrome, host);
         // All of them in one view, or else the one in hand, and then each that is taken in hand.
         let free = chrome.beside_the_plan();
-        self.apart = self.open.is_some() && !host.look_over_planned(free, None);
+        // Where others come still there is no view of all yet.
+        let more = self.more_come();
+        self.apart = self.open.is_some() && (more || !host.look_over_planned(free, None));
         self.seen = None;
     }
 
@@ -480,7 +584,7 @@ impl Beside {
             open.wanted.remove(&nth);
         }
         self.reckon();
-        self.refresh(chrome, host);
+        self.refresh(chrome, host, now_ms);
     }
 
     /// Has the next change reckoned, if one waits: of a knob that is turned quickly only where
@@ -512,11 +616,7 @@ impl Beside {
             return;
         }
         if what == PlanDo::GoOn {
-            // It asks the same decision again, and not one more.
-            self.nth = self.nth.saturating_sub(1);
-            self.open = None;
-            self.show(None, chrome, host);
-            return self.look_again(host);
+            return self.ask_anew(chrome, host);
         }
         let Some(nth) = chrome.plan_in_hand() else {
             return;
@@ -548,7 +648,7 @@ impl Beside {
                     -1
                 };
                 self.turn_knob(&open, nth, row, by);
-                return self.refresh(chrome, host);
+                return self.refresh(chrome, host, now_ms);
             }
             PlanDo::Myself => {
                 let tool = match open.proposal.area {
@@ -597,9 +697,9 @@ impl Beside {
     }
 
     /// The same one with other figures: what is in hand stays there.
-    fn refresh(&mut self, chrome: &mut Chrome, host: &mut SessionHost) {
+    fn refresh(&mut self, chrome: &mut Chrome, host: &mut SessionHost, now_ms: u64) {
         if let Some(view) = self.view(host) {
-            chrome.renew_plan(view);
+            chrome.renew_plan(view, now_ms);
         }
         self.draw_on_the_map(chrome, host);
     }
@@ -608,9 +708,14 @@ impl Beside {
         self.drawn = chrome.planned();
         let all = self.open.as_ref().map_or(Vec::new(), |open| {
             let all = 0..open.proposal.choices.len();
-            all.filter_map(|nth| open.now(nth))
-                .map(on_the_map)
-                .collect()
+            let plan = chrome.plan();
+            let all = all.filter_map(|nth| {
+                Some(Planned {
+                    number: plan.map(|plan| plan.number(nth)),
+                    ..on_the_map(open.now(nth)?, host.session())
+                })
+            });
+            all.collect()
         });
         host.show_planned(all, chrome.planned());
     }
@@ -624,6 +729,9 @@ impl Beside {
         let left = left.map_or(LATE, |(last, date)| {
             LATE.min(f64::from(last - date.year as i32))
         });
+        // With one question for all of a month's money the first choice is everything that the bot
+        // would do with it, and any other is done in its place.
+        let of_the_month = open.proposal.title.starts_with(MONTHS_MONEY);
         let all = 0..open.proposal.choices.len();
         let options = all.filter_map(|nth| {
             let (first, now) = (open.proposal.choices.get(nth)?, open.now(nth)?);
@@ -637,6 +745,16 @@ impl Beside {
                 what: now.name.clone(),
                 full: now.words.clone(),
                 lines: now.lines.clone(),
+                waits: now.kind == Kind::Wait,
+                lead: match (nth, now.kind) {
+                    (_, Kind::Wait) => "",
+                    (0, _) if of_the_month && now.lines.len() > 1 => "All of this:",
+                    (1.., _) if of_the_month => {
+                        "This alone: no more of this month's money is spent."
+                    }
+                    _ => "",
+                }
+                .to_string(),
                 reckons,
                 figures: figures(now),
                 late: now.years_back.is_some_and(|years| years > left),
@@ -681,20 +799,23 @@ impl Beside {
             nth: self.nth,
             cash: money(session.player().cash),
             no_until: until(&open.proposal),
-            note: without_a_line(&open.proposal),
+            more: open.proposal.more,
+            note: without_a_line(&open.proposal, session),
             options: options.collect(),
         })
     }
 }
 
 /// Says so where money could go into a line too, and none is among the choices.
-fn without_a_line(proposal: &Proposal) -> String {
+fn without_a_line(proposal: &Proposal, session: &Session) -> String {
     let all = &proposal.choices;
     let could = all
         .iter()
         .any(|one| one.train.is_some() || one.industry.is_some());
-    let lays = all.iter().any(|one| !on_the_map(one).lines.is_empty());
-    match could && !lays {
+    let lays = all
+        .iter()
+        .any(|one| !on_the_map(one, session).lines.is_empty());
+    match could && !lays && !proposal.more {
         true => "The bot found no line that this money can pay for.".to_string(),
         false => String::new(),
     }
@@ -746,11 +867,8 @@ fn figures(choice: &Choice) -> Option<[String; 3]> {
 }
 
 /// What a choice would build, by its own orders.
-fn on_the_map(choice: &Choice) -> Planned {
-    let mut planned = Planned {
-        building: choice.place,
-        ..Planned::default()
-    };
+fn on_the_map(choice: &Choice, session: &Session) -> Planned {
+    let mut planned = Planned::default();
     for order in &choice.orders {
         match order {
             SessionOrder::LayTrack { path, .. } | SessionOrder::BuildTrackPath(path) => {
@@ -758,8 +876,16 @@ fn on_the_map(choice: &Choice) -> Planned {
             }
             SessionOrder::BuildTracksideStation { at, .. }
             | SessionOrder::BuildStationOnTrack { at, .. } => planned.stations.push(*at),
+            SessionOrder::BuyIndustry { works } => {
+                let bought = session.industry(*works);
+                planned.buildings.extend(bought.map(|one| one.at));
+            }
+            SessionOrder::BuildIndustry { at, .. } => planned.buildings.push(*at),
             _ => {}
         }
+    }
+    if planned.buildings.is_empty() {
+        planned.buildings.extend(choice.place);
     }
     if let (true, Some(ends)) = (planned.lines.is_empty(), &choice.ends) {
         planned.lines.push(ends.iter().map(|(_, at)| *at).collect());

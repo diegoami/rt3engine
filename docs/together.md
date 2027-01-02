@@ -19,8 +19,11 @@ buttons are missing.
 
 ## The bot asks
 
-On the first day of a month the clock stands still if there is something to decide, and a panel opens at the right. That happens several times a year, and
-more often at the start, while there is money to spend. Each question comes by itself, and after the last one of the month the clock goes on.
+On the first day of a month the clock stands still if there is something to decide, and a panel opens at the right. How often that is, you say yourself ([below](#how-much-it-asks)). Each question comes by itself, and after the last one of the month the clock goes on.
+
+**Where to put this month's money** is the largest question. The bot's own choice, number 1, is *all* that it would do with the money, one thing after the other: the panel lists them, and the map has the number at each. Any other choice is done *alone*, and no more of that money is spent this month.
+
+The bot's own choice is there at once, and the others follow one by one: *more coming...* stands in the list until they are all there. You need not wait for them.
 
 **The list** has one row for each way to go on. Its columns say what it costs, what the bot **hopes** it brings in a year, and in how many years it is paid
 back. Red means that it loses money, or that it is paid back late or never. The star marks what the bot would do. *Wait* is always there.
@@ -48,7 +51,7 @@ What the map itself asks comes in the same panel, and has to be answered.
 
 | Key | What it does |
 |---|---|
-| `1` to `5` | Take a way in hand. Your kept views wait while the panel is open |
+| `1` to `4`, `0` | Take a way in hand; `0` is *Wait*. Your kept views wait while the panel is open |
 | `Enter` | Takes the one in hand, once you have chosen it. If you have chosen nothing yet, the first `Enter` buys nothing |
 | `C` | Change |
 | `O` | I do it myself |
@@ -64,19 +67,29 @@ Water towers and maintenance sheds where trains need them, and idle track that i
 
 Trains that **you** buy or send are yours: the bot leaves them alone.
 
+## How much it asks
+
+At the foot of the panel stands what the bot asks about. Click it, or click *Together* in the bar once more, or go to *Options*, *Windows that open by themselves*:
+
+- **The large things:** a new line, an industry, rights, another company, a loan, and what costs more than a quarter of your cash. So it is at first.
+- **Everything:** each step by itself.
+- **What the medal hangs on:** only what the medal asks for beyond money, and what the map asks.
+
+What it does not ask, it does by itself, and tells you.
+
 ## Who decides what
 
-Click **Who decides what** at the foot of the panel, or *Together* in the bar while you play together. For lines, trains, industry, money and companies each you can say:
+On the same page, **One by one** leads further. For lines, trains, industry, money and companies each you can say:
 
 - **The bot:** it does this without asking, and tells you.
-- **Ask me:** it proposes, and you choose. So it is at first.
+- **Ask me:** it proposes, and you choose, as far as it asks at all. So it is at first.
 - **I do:** the bot does nothing there, and does not ask.
 
 It holds from the next question on, and in your next game too. What the map itself asks is always yours to answer.
 
 ## What it never does
 
-- Where you left it at *Ask me*, it lays no line, buys no train or industry, borrows nothing and deals in no shares without asking.
+- With *Everything* and *Ask me* it lays no line, buys no train or industry, borrows nothing and deals in no shares without asking.
 - It knows no more than you could find out yourself: nothing of what the map still has in store.
 - It offers nothing that the game would refuse on that day.
 - Its figures are forecasts. They can be wrong.

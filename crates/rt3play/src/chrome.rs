@@ -600,7 +600,7 @@ impl Control {
                 chrome.open_cargo(None);
                 chrome.open_bank(Some(page));
             }
-            Control::Plan(what) => chrome.do_in_plan(what),
+            Control::Plan(what) => chrome.do_in_plan(what, now_ms),
             // Who plays together already sets how.
             Control::Who(Who::Together) if chrome.together => chrome.turn_deciding(),
             Control::Who(who) => chrome.who_wanted = Some(who),
@@ -3981,8 +3981,9 @@ impl Chrome {
             let control = match *key {
                 crate::HostKey::FindTown if !covered => Control::Name(Named::Town),
                 crate::HostKey::Beside(by) if !covered => Control::Beside(by),
-                crate::HostKey::LookAgain(nth @ 1..) if free && self.plan_has(nth - 1) => {
-                    Control::Plan(PlanDo::Show(nth - 1))
+                crate::HostKey::LookAgain(nth) if free && self.plan_numbered(nth).is_some() => {
+                    let nth = self.plan_numbered(nth).unwrap_or_default();
+                    Control::Plan(PlanDo::Show(nth))
                 }
                 crate::HostKey::Plan(key) if free => match self.plan_key(key) {
                     Some(what) => Control::Plan(what),
