@@ -1373,11 +1373,22 @@ impl Together {
         if shown.is_empty() || loan {
             self.no_steps.insert(step, until);
         }
+        // A station that the bot would build this month stands on its copy alone.
+        let towns = match &open.own {
+            Some(own) if own.bot.towns.len() > self.bot.towns.len() => &own.bot.towns,
+            _ => &self.bot.towns,
+        };
         for deed in shown {
             let what = match deed {
-                Deed::Line(plan, _) => Some(Shunned::Line(
-                    plan.ends.map(|town| self.bot.towns[town].name.clone()),
-                )),
+                Deed::Line(plan, _) => {
+                    let names = plan
+                        .ends
+                        .map(|town| towns.get(town).map(|one| one.name.clone()));
+                    match names {
+                        [Some(a), Some(b)] => Some(Shunned::Line([a, b])),
+                        _ => None,
+                    }
+                }
                 Deed::Stop(stop) => Some(Shunned::Place(stop.at)),
                 Deed::Works(works) => {
                     let works = self.bot.session.industry(*works);
@@ -2580,5 +2591,35 @@ mod tests {
                 assert!(!all.iter().any(gives_up));
             }
         }
+    }
+
+    /// A No can be said to a month in which a station would be built and a second train sent there:
+    /// that station stands on the bot's copy alone.
+    #[test]
+    fn a_no_to_a_train_from_a_station_that_does_not_stand_yet() {
+        let mut met = 0;
+        for (map, seed) in [("Dutchlantis", 465), ("South East USA", 301)] {
+            let Some(mut game) = begun(map, seed) else {
+                return;
+            };
+            game.bot.asks(Asks::LargeThings);
+            for _ in 0..90 {
+                let mut next = game.go_on();
+                while let Some(one) = next {
+                    let open = game.bot.open.as_ref().unwrap();
+                    let known = game.bot.bot.towns.len();
+                    let new = |deed: &Deed| matches!(deed, Deed::Line(plan, _) if plan.ends.iter().any(|end| *end >= known));
+                    let new = open
+                        .pot
+                        .as_ref()
+                        .is_some_and(|pot| pot.deeds.iter().any(new));
+                    met += usize::from(new);
+                    let answer = if new { Answer::No } else { Answer::Take(0) };
+                    next = game.say(&one, answer);
+                }
+                game.run_on();
+            }
+        }
+        assert!(met > 0, "no such month was met");
     }
 }
