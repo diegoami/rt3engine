@@ -172,16 +172,16 @@ They were refused as "not a supported version-9701 save", for two reasons. The m
 
 Three of them, of 1 January 1946 with one line from Rome to Naples, were gone on with for five years with three seeds each: $832,000 of revenue on average, from 673 to 1,066. The original took $642,000, $895,000 and $892,000.
 
-## Famous trains, which are not known here yet
+## Famous trains
 
-2026-12-31, [#763](https://github.com/diegoami/rt3engine/issues/763). A train that sets a speed record gets a name from the player and a star, and its passengers pay a fifth more. rt3engine has no such rule, so a game from a save loses all three. **The page before such a game now names each of these trains, the player's first, and says what it loses.** Other companies have them too.
+2026-12-31, [#763](https://github.com/diegoami/rt3engine/issues/763). A train that sets a speed record gets a name and a star, and its passengers pay a fifth more. Since `trains` 11 such a train is famous here too, with its name ([famous-trains-v1.md](famous-trains-v1.md)). Between the two the page before the game named them as lost.
 
 | What | In a train's record | Level |
 | --- | --- | --- |
 | Its name | `+0x69`; the name of every other train is *Train* and a number. A name that was typed can end in `\|`, the mark of the original's text field, which the page leaves out | seen in the saves and in the original's list |
 | It is famous | the byte `+0x1a1` | static: the window of the record sets it (`0x0051284c`), and the fare is multiplied by 1.2 where it is set (`0x004679b6`). **Corroborated:** in 24 saves of four maps it is 1 in all 6 trains with such a name, and 0 in the 307 others |
 
-Tests: `the_longest_page_has_room`, `the_page_names_what_this_save_loses` and `each_famous_train_is_named`, on a save of *Germantown* in which a train of another company is famous and one of *British Isles*.
+Tests of the page: `the_longest_page_has_room` and `the_page_names_what_this_save_loses`, on saves of *Germantown* and *British Isles*.
 
 **A train that is taken over between two stops** said *Waiting for the track to clear* until the clock ran, whatever was before it: whether its line is free is looked at in the first tick. It says nothing until then. After that the words stand where a train does wait, as in the original (`RT3.lng` 903): in a save of *Britain* of July 1845, 3 of 21 trains after the first tick and 1 after ten; before, 17 at the start.
 
@@ -193,13 +193,25 @@ Read from what the import takes against what the records have, 2026-12-31. **The
 | --- | --- | --- |
 | Where passengers on their way would change trains | they find their way anew | [express-v1.md](express-v1.md) |
 | A question that was open | it is not asked again; nor is it in the original | played |
-| **A train's priority**, `+0xd8` | every train is *normal*. One that was stopped sets off | static, and tried on a save that was changed |
-| **A breakdown**, `+0xe8` | a train that stood broken down goes on at once | static, and tried on two saves that have one |
 | **A margin call** that was open, the player's `+0x296` | it is forgotten; a new one comes if the debt stays | static |
 | The player's worth in past years | what they were worth as last year ended is not told until a year has ended | seen: ten years in the save, none here |
 | Stops at a bare point of the track, locomotives that the game does not know, and the like | the train goes without the stop, or is not there. The first card says it too | counted by the import |
 | The chairman's name | it is *The Chairman* | static |
 | The newspapers of before | the log begins with the save | static |
+
+## What holds a train
+
+Since `save_state` 12 (2026-12-31). A train keeps its priority, and one that the player had stopped stays where it is. One that has broken down stands for the time it has left. Until now all went by normal priority and all ran.
+
+| What | In a train's record | Level |
+| --- | --- | --- |
+| Its priority | `+0xd8`: 0 stopped, 1 low, 2 normal, 3 high ([train-priority-v1.md](train-priority-v1.md)) | read and seen |
+| A breakdown | `+0xe8`: 17 it runs out, then 11 it stands; 18 and 12 the same before it is gone, 13 it is gone | static, `0x004a71d0`, `0x004ad922`, `0x004adb82`, `0x004b1b16`, `0x004b1c32` |
+| The minutes left of that | `+0xec`, from 18,720 to run out and from 23,040 to stand | static. **Corroborated:** 5,659, 16,815 and 18,292 in three trains that stand, all with a speed of 0; 16,537 in one that runs out before a crash, still at 9.6 miles an hour |
+
+These are the numbers that the engine has for its own breakdowns ([train-movement-v1.md](train-movement-v1.md#breakdowns)). Test: `what_holds_a_train_of_a_save_holds_it_here`. A game kept with an earlier version goes on without, to its own states.
+
+**Games of a map are as they were.** Two trains of *Japan Trembles* are stopped on the map itself; here they run.
 
 ## A stop where each car is chosen by itself
 

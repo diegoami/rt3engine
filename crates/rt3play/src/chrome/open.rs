@@ -17,7 +17,12 @@ impl Chrome {
         add(self.menu_open(), "menu");
         add(self.file, "file menu");
         add(self.name_rect().is_some(), "name");
+        add(self.founding_rect().is_some(), "founding");
         add(self.briefing, "briefing");
+        add(self.plan_opens(), "plan of the month");
+        add(self.deciding_page().is_some(), "who decides");
+        // A script that plays waits for the bot too.
+        add(self.bot_is_busy(), "the bot at work");
         let news = match self.news_sheet() {
             None => String::new(),
             Some(Sheet::Status) => "how it stands".to_string(),
@@ -48,14 +53,15 @@ impl Chrome {
                 BankPage::Dividend => "dividend",
                 BankPage::Exchange => "stock market",
                 BankPage::Other(_) => "another company",
-                BankPage::Others => "shares of others",
                 BankPage::Stock(_) => "shares of another company",
+                BankPage::Country(_) => "standing with a country",
                 BankPage::Offer(..) => "offer to merge",
             };
             add(true, words);
             add(deal.is_some(), "question of money");
         }
         add(self.result_open(), "result");
+        add(self.novelty_rect().is_some(), "something new");
         add(self.retire_rect().is_some(), "question to retire");
         add(self.rights_rect().is_some(), "rights");
         if self.industry_rect().is_some() {

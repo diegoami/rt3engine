@@ -71,6 +71,18 @@ struct Why {
     asked: Option<String>,
 }
 
+/// What the next best would have earned for its price: of a line in the diary, and of one that is
+/// proposed.
+fn for_its_price(what: &str, part: f64) -> String {
+    format!("For its price, {what} would earn {}.", share(part))
+}
+
+/// The same from what was written when a line was chosen.
+pub(crate) fn next_to(plan: &Value) -> Option<String> {
+    let (what, part) = Why::of(plan).next??;
+    Some(for_its_price(&what, part))
+}
+
 impl Why {
     fn of(plan: &Value) -> Why {
         let sum = |of: &Value, name: &str| of.get(name).and_then(Value::as_f64);
@@ -105,9 +117,7 @@ impl Why {
         let next = match &self.next {
             None => String::new(),
             Some(None) => " No other plan it could pay for was worth it.".to_string(),
-            Some(Some((what, part))) => {
-                format!(" For its price, {what} would earn {}.", share(*part))
-            }
+            Some(Some((what, part))) => format!(" {}", for_its_price(what, *part)),
         };
         format!(" It should earn about {earns} a year.{next}")
     }

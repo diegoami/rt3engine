@@ -27,6 +27,12 @@
     journey_proof.py. Go West!: closed once with three orders and no medal
     before the train is bought, and won. record.json in -Out holds what was seen.
 
+    Played together with the bot each step is one click, after which the window comes to
+    stand still: at once, or at what the next days bring. The bot works as a month begins, and
+    the player answers while the clock stands, so the state is the plan's whatever the
+    machine's clock did, and is compared: orders, month, what is open, the panel's pixels and
+    all outside the world.
+
     Once the clock runs, news comes on the machine's own day: it is read when the
     program says that it is open, and a question the plan does not wait for fails
     the run.
@@ -200,6 +206,36 @@ function Test-OpeningYears($processes) {
     $null
 }
 
+# Why the processes of a record are not some years together with the bot, or nothing.
+function Test-Together($processes) {
+    $parts = "begin", "go-on", "return"
+    if ($processes.Count -ne 3) { return "$($processes.Count) process(es), not three" }
+    for ($i = 0; $i -lt 3; $i++) {
+        $one = $processes[$i]; $part = $parts[$i]
+        if ($one.part -cne $part) { return "$($one.part) stands where $part belongs" }
+        if ($one.replayed -ne $one.closed.digest) { return "${part}: rt3ctl replays another state" }
+        if ($one.outcome -cne $one.replayed_outcome) {
+            return "${part}: the window says $($one.outcome), rt3ctl $($one.replayed_outcome)"
+        }
+        $before = if ($i) { $processes[$i - 1].closed } else { $null }
+        if ($before) {
+            foreach ($key in "tick", "orders", "digest") {
+                if ($before.$key -ne $one.opened.$key) { return "$part did not open what was closed" }
+            }
+        }
+        if (@($one.shown | ForEach-Object { $_ }) -cnotcontains "plan of the month") {
+            return "${part}: the bot never asked"
+        }
+    }
+    $begin, $on, $last = $processes
+    if ($begin.opened.orders -or $begin.opened.tick) { return "begin: no new game" }
+    if ($on.closed.orders -le $begin.closed.orders) { return "go-on: nothing was ordered" }
+    if ($on.closed.tick -lt 3 * 360) { return "go-on: closed at tick $($on.closed.tick), within three years" }
+    if ($last.asked -lt 10) { return "the record has $($last.asked) question(s), not ten" }
+    if ($last.closed.digest -ne $last.opened.digest) { return "the last process changed the game it was to show" }
+    $null
+}
+
 # Why the processes of a record are no start screen that was clicked through and left.
 function Test-StartScreen($processes) {
     if ($processes.Count -ne 1) { return "$($processes.Count) process(es), not one" }
@@ -214,6 +250,7 @@ function Test-Whole([string]$kind, $processes) {
         "go-west" { return Test-Journey $processes }
         "opening-years" { return Test-OpeningYears $processes }
         "start-screen" { return Test-StartScreen $processes }
+        "together" { return Test-Together $processes }
     }
     "no list for a journey of the kind '$kind'"
 }
@@ -221,6 +258,7 @@ $wholes = @{
     "go-west" = "three processes, a medal, and the same game and medal in the last"
     "opening-years" = "all that belongs to opening-years"
     "start-screen" = "the start screen was clicked through and left"
+    "together" = "years together with the bot, closed at its question and opened at it"
 }
 
 if ($Record) {
@@ -463,7 +501,18 @@ function Compare-Frame($after, $step) {
     $wrong = [Win32]::Differing($after, $Scale, $expected, 1, 0, 0, $w, $h)
     $of = "pixels"
     $words = "$wrong pixels differ from the test's"
-    if ($drawn -match "drawn on " -and $step.world) {
+    if ($null -ne $step.stands) {
+        # The trains, the sea and the lines that fade are the world's; the bot's panel is not.
+        $v = $step.world
+        $wrong -= [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
+        $of = "pixels outside the world"
+        if ($step.panel) {
+            $v = $step.panel
+            $wrong += [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
+            $of = "pixels of the panel and outside the world"
+        }
+        $words = "$wrong $of differ from the test's"
+    } elseif ($drawn -match "drawn on " -and $step.world) {
         $v = $step.world
         $inside = [Win32]::Differing($after, $Scale, $expected, 1, $v[0], $v[1], $v[2], $v[3])
         $wrong -= $inside
@@ -740,6 +789,17 @@ try {
             # A plan's step rests until words that stand for a moment are gone.
             Start-Sleep -Milliseconds (700 + 1000 * [int]$step.rest)
             $counted = "| $($step.orders) order(s) |"
+            if ($null -ne $step.stands) {
+                # The days that pass until then, and the bot's thinking, take their time.
+                $wanted = (@($step.open) -join ", ") -replace "\bnews \d+(?: again)?: ", "news: "
+                $end = (Get-Date).AddSeconds(600)
+                while ((Get-Date) -lt $end) {
+                    $there = "$(Title) |".Contains($counted) -and (Month) -eq $step.stands
+                    if ($there -and (@((States)[-1]) -join ", ") -ceq $wanted) { break }
+                    Start-Sleep -Milliseconds 300
+                }
+                $ran = $false
+            }
             if (-not $ran) { $after, $right, $told = Look-At $step }
             else {
                 # A slow machine needs its time to lay a long line.
@@ -806,8 +866,11 @@ try {
         })
         $again = & (Join-Path $Bin "rt3ctl.exe") sim session resume --json --checkpoint $game.FullName `
             --log ($game.FullName -replace "\.json$", ".orders.jsonl") | Select-Object -Last 1 | ConvertFrom-Json
+        # What the bot asked, where it sat beside the player.
+        $record = $game.FullName -replace "\.json$", ".record"
+        $asked = if (Test-Path $record) { @(Select-String -Path $record -Pattern '"what":"asked"').Count } else { 0 }
         $processes += [pscustomobject]@{
-            part = $part; opened = $held[0]; closed = $held[-1]; outcome = $outcome
+            part = $part; asked = $asked; opened = $held[0]; closed = $held[-1]; outcome = $outcome
             game = $game.BaseName; shown = (States)
             ordered = @($log | Select-Object -Skip $held[0].orders)
             date = $again.date; replayed = $again.state_sha256; replayed_outcome = $again.outcome

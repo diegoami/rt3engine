@@ -6,6 +6,7 @@ use rt3ctl::player;
 
 use super::*;
 use crate::keys;
+use crate::launch::{ANY_LOCOMOTIVE, BREAKDOWNS, NO_GROWTH};
 use crate::options::{self, Options};
 use crate::sounds::Told;
 
@@ -22,6 +23,10 @@ pub enum MenuPage {
     Main,
     Options,
     Sound,
+    /// Which windows open by themselves.
+    Windows,
+    /// The rules of a sandbox.
+    Sandbox,
     Shortcuts,
     /// The question whether to give up a game of the campaign.
     Resign,
@@ -44,6 +49,8 @@ pub enum MenuDo {
     Leave,
     /// Gives up a game of the campaign, and goes back to its page.
     Resign,
+    /// Has the bot play beside the player, or not any more.
+    Together,
     /// Hands the game to the bot, which plays on from there.
     LetTheBot,
     /// Goes back there from one that has ended.
@@ -52,7 +59,10 @@ pub enum MenuDo {
     Drawer,
     Times,
     Lines,
+    /// Holds the light at noon, or lets it go by; an hour earlier, and one later.
     Light,
+    Earlier,
+    Later,
     Slower,
     Faster,
     Smaller,
@@ -60,6 +70,18 @@ pub enum MenuDo {
     Weather,
     Trees,
     Edge,
+    NewEngines,
+    NewTogether,
+    YearlyLedger,
+    NewIndustry,
+    NewRecipes,
+    Records,
+    PlanWaits,
+    /// Opens the page on what the bot asks about.
+    Deciding,
+    AnyLocomotive,
+    Breakdowns,
+    NoGrowth,
     Darker,
     Brighter,
     Quieter,
@@ -95,6 +117,8 @@ pub(super) struct Menu {
     leaves: bool,
     /// Whether the game is of the campaign, and then whether it has ended.
     campaign: Option<bool>,
+    /// What the campaign keeps of its map, once it has ended.
+    medal: Option<String>,
     /// The player left it for the campaign, and whether they gave it up.
     left: Option<bool>,
     /// Why the bot cannot play on, as it was when that was asked.
@@ -179,6 +203,17 @@ impl Chrome {
         self.menu.campaign = ended;
     }
 
+    /// What the campaign keeps of this map, for the sheet at the end: `gold, together`.
+    pub fn tell_medal(&mut self, kept: Option<String>) {
+        self.menu.medal = kept;
+    }
+
+    /// The same as the sheet says it.
+    pub fn medal_words(&self) -> Option<String> {
+        let kept = self.menu.medal.as_ref().filter(|_| self.leads_back())?;
+        Some(format!("In the campaign: {kept}."))
+    }
+
     /// Whether the player left the game for the campaign, and then whether they gave it up.
     pub fn leaves_for_the_campaign(&self) -> Option<bool> {
         self.menu.left
@@ -217,6 +252,13 @@ impl Chrome {
                 if self.menu.page.take().is_some() {
                     clock.set_paused(self.menu.paused, now_ms);
                 }
+            }
+            MenuDo::Together => {
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                self.who_wanted = Some(match self.together {
+                    true => Who::Player,
+                    false => Who::Together,
+                });
             }
             MenuDo::LetTheBot => {
                 self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
@@ -265,9 +307,57 @@ impl Chrome {
                 self.menu.options.music = (self.menu.options.music + 10).min(100);
             }
             MenuDo::Lines => self.menu.options.lines = self.menu.options.lines.next(),
-            MenuDo::Light => self.menu.options.noon = !self.menu.options.noon,
+            MenuDo::Light => {
+                let options = &mut self.menu.options;
+                options.hour = match options.hour {
+                    Some(_) => None,
+                    None => Some(options::NOON),
+                };
+            }
+            MenuDo::Earlier | MenuDo::Later => {
+                let by = if what == MenuDo::Later { 1 } else { -1 };
+                self.menu.options.hour = options::hour_beside(self.menu.options.hour, by);
+            }
             MenuDo::Trees => {
                 self.menu.options.trees_aside = !self.menu.options.trees_aside;
+            }
+            MenuDo::NewTogether => {
+                self.menu.options.new_together = !self.menu.options.new_together;
+            }
+            MenuDo::NewEngines => {
+                self.menu.options.new_engines = !self.menu.options.new_engines;
+            }
+            MenuDo::YearlyLedger => {
+                self.menu.options.yearly_ledger = !self.menu.options.yearly_ledger;
+            }
+            MenuDo::NewIndustry => {
+                self.menu.options.new_industry = !self.menu.options.new_industry;
+            }
+            MenuDo::Deciding => {
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                self.open_deciding();
+            }
+            MenuDo::PlanWaits => {
+                self.menu.options.plan_waits = !self.menu.options.plan_waits;
+            }
+            MenuDo::Records => {
+                self.menu.options.records = !self.menu.options.records;
+            }
+            MenuDo::AnyLocomotive | MenuDo::Breakdowns | MenuDo::NoGrowth => {
+                let Some(mut chosen) = host.session().sandbox() else {
+                    return;
+                };
+                let one = match what {
+                    MenuDo::AnyLocomotive => &mut chosen.any_locomotive,
+                    MenuDo::Breakdowns => &mut chosen.breakdowns,
+                    _ => &mut chosen.no_growth,
+                };
+                *one = !*one;
+                // Where it cannot be kept the message bar says why.
+                let _ = host.set_sandbox(chosen);
+            }
+            MenuDo::NewRecipes => {
+                self.menu.options.new_recipes = !self.menu.options.new_recipes;
             }
             MenuDo::Edge => self.menu.options.edge = !self.menu.options.edge,
             MenuDo::Weather => {
@@ -328,10 +418,18 @@ impl Chrome {
                 None => Control::CloseBank,
             });
         }
+        if self.deciding_page().is_some() {
+            return Some(Control::Plan(PlanDo::Decided));
+        }
+        if self.plan_opens() {
+            return Some(Control::Plan(PlanDo::Fold));
+        }
         let sheets = [
             (self.result_open(), Control::Continue),
             (self.retire_rect().is_some(), Control::KeepTrain),
             (self.name_rect().is_some(), Control::LeaveName),
+            (self.founding_rect().is_some(), Control::LeaveFounding),
+            (self.novelty_rect().is_some(), Control::LeaveNew),
             (self.rights_rect().is_some(), Control::LeaveRights),
             (self.industry_rect().is_some(), Control::LeaveDeal),
             (self.take_rect().is_some(), Control::LeaveTake),
@@ -355,7 +453,7 @@ impl Chrome {
             lines,
             times,
             speed,
-            noon,
+            hour,
             night,
             weather,
             trees_aside,
@@ -375,7 +473,7 @@ impl Chrome {
             true => "The graphics card",
             false => "The processor",
         };
-        vec![
+        let mut rows = vec![
             (
                 "Who draws the world".to_string(),
                 one(MenuDo::Drawer, drawer),
@@ -397,8 +495,15 @@ impl Chrome {
                 one(MenuDo::Lines, lines.words()),
             ),
             (
-                "Time cycles".to_string(),
-                one(MenuDo::Light, options::light_words(noon)),
+                format!("Time cycles: {}", options::light_words(hour)),
+                vec![
+                    (MenuDo::Earlier, "-".to_string()),
+                    (
+                        MenuDo::Light,
+                        if hour.is_some() { "Cycle" } else { "Noon" }.to_string(),
+                    ),
+                    (MenuDo::Later, "+".to_string()),
+                ],
             ),
             (
                 "Weather cycles".to_string(),
@@ -423,7 +528,89 @@ impl Chrome {
                     },
                 ),
             ),
+            (
+                "Windows that open by themselves".to_string(),
+                one(MenuDo::Show(MenuPage::Windows), "Choose"),
+            ),
+        ];
+        // They are the player's to change, and not a watcher's.
+        if self.railway.sandbox.is_some() && self.watching.is_none() {
+            rows.push((
+                "The rules of this sandbox".to_string(),
+                one(MenuDo::Show(MenuPage::Sandbox), "Choose"),
+            ));
+        }
+        rows
+    }
+
+    /// The lines of the page for the rules of a sandbox.
+    fn sandbox_settings(&self) -> Vec<Setting> {
+        let set = self.railway.sandbox.unwrap_or_default();
+        let line = |what: &str, act: MenuDo, on: bool| {
+            let words = if on { "Yes" } else { "No" };
+            (what.to_string(), vec![(act, words.to_string())])
+        };
+        vec![
+            line(ANY_LOCOMOTIVE, MenuDo::AnyLocomotive, set.any_locomotive),
+            line(BREAKDOWNS, MenuDo::Breakdowns, set.breakdowns),
+            line(NO_GROWTH, MenuDo::NoGrowth, set.no_growth),
         ]
+    }
+
+    /// The lines of the page for the windows that open by themselves.
+    fn window_settings(&self) -> Vec<Setting> {
+        let set = &self.menu.options;
+        let line = |what: &str, act: MenuDo, opens: bool| {
+            let words = if opens {
+                "A window"
+            } else {
+                "A line in the corner"
+            };
+            (what.to_string(), vec![(act, words.to_string())])
+        };
+        let ledger = if set.yearly_ledger {
+            "Opens"
+        } else {
+            "Stays shut"
+        };
+        let mut all = vec![
+            (
+                "The ledger as a year ends".to_string(),
+                vec![(MenuDo::YearlyLedger, ledger.to_string())],
+            ),
+            line("A new locomotive", MenuDo::NewEngines, set.new_engines),
+            line(
+                "A new kind of industry",
+                MenuDo::NewIndustry,
+                set.new_industry,
+            ),
+            line(
+                "Industry works otherwise",
+                MenuDo::NewRecipes,
+                set.new_recipes,
+            ),
+            line("A record of speed", MenuDo::Records, set.records),
+            (
+                "While the bot asks, the game".to_string(),
+                vec![(
+                    MenuDo::PlanWaits,
+                    if set.plan_waits { "Goes on" } else { "Stops" }.to_string(),
+                )],
+            ),
+        ];
+        if self.together {
+            all.push(line(
+                "New things, with the bot",
+                MenuDo::NewTogether,
+                set.new_together,
+            ));
+            let words = self.deciding_label();
+            all.push((
+                "The bot beside you".to_string(),
+                vec![(MenuDo::Deciding, words)],
+            ));
+        }
+        all
     }
 
     /// The lines of the page for the sound. Those without buttons tell how it stands.
@@ -473,6 +660,8 @@ impl Chrome {
     fn settings_of(&self, page: MenuPage) -> Vec<Setting> {
         match page {
             MenuPage::Sound => self.sound_settings(),
+            MenuPage::Windows => self.window_settings(),
+            MenuPage::Sandbox => self.sandbox_settings(),
             _ => self.settings(),
         }
     }
@@ -558,6 +747,8 @@ impl Chrome {
             MenuPage::Main => "The game waits",
             MenuPage::Options => "Options",
             MenuPage::Sound => "Sound",
+            MenuPage::Windows => "Windows that open by themselves",
+            MenuPage::Sandbox => "The rules of this sandbox",
             MenuPage::Shortcuts => "Shortcuts",
             MenuPage::Resign => "Resign this scenario?",
         }
@@ -584,6 +775,13 @@ impl Chrome {
         }
         if self.watching.is_none() {
             entries.insert(1, (MenuDo::Show(MenuPage::Bot), "Let the bot play"));
+            if self.partner {
+                let words = match self.together {
+                    true => "Play alone",
+                    false => "Play together with the bot",
+                };
+                entries.insert(1, (MenuDo::Together, words));
+            }
         }
         // A game that is watched is not the watcher's to save.
         let of_player = [MenuDo::Save, MenuDo::SaveAs, MenuDo::Load];
@@ -591,23 +789,35 @@ impl Chrome {
         entries
     }
 
+    /// How far a shortcut stands under the one before it: nearer where the list is long for the
+    /// window.
+    fn shortcut_step(&self) -> i64 {
+        let list = keys::list(self.watching.is_some()).len() as i64;
+        let line = self.skin.line(&self.board, Face::Body);
+        let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
+        let rest = title + self.art(10.0) + self.row_height() + self.art(20.0);
+        let room = (i64::from(self.height) - rest) / list.max(1);
+        (line + self.art(3.0)).min(room.max(line))
+    }
+
     /// The menu, in the middle of the window.
     pub fn menu_rect(&self) -> Option<Rect> {
         let page = self.menu.page?;
         let (w, rows) = match page {
             MenuPage::Main => (560.0, self.entries().len()),
-            MenuPage::Options | MenuPage::Sound => (1_080.0, self.settings_of(page).len() + 1),
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
+                (1_080.0, self.settings_of(page).len() + 1)
+            }
             MenuPage::Shortcuts => (1_060.0, 0),
             MenuPage::Resign => (760.0, self.words_of(page).len() + 1),
             MenuPage::Bot => (BOT_WIDE, self.words_of(page).len() + 1),
         };
-        let step = self.skin.line(&self.board, Face::Body);
         let title = self.skin.line(&self.board, Face::Large) + self.art(30.0);
         let foot = self.art(20.0);
         let inner = match page {
             MenuPage::Shortcuts => {
                 let list = keys::list(self.watching.is_some()).len() as i64;
-                list * (step + self.art(3.0)) + self.art(10.0) + self.row_height()
+                list * self.shortcut_step() + self.art(10.0) + self.row_height()
             }
             _ => rows as i64 * (self.row_height() + self.art(8.0)),
         };
@@ -651,7 +861,7 @@ impl Chrome {
                 }
                 return placed;
             }
-            MenuPage::Options | MenuPage::Sound => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
                 // The values stand under each other, at the right.
                 let value = self.art(370.0);
                 let x = wide.right() - value;
@@ -747,7 +957,7 @@ impl Chrome {
                     y += h + gap;
                 }
             }
-            MenuPage::Options | MenuPage::Sound => {
+            MenuPage::Options | MenuPage::Sound | MenuPage::Windows | MenuPage::Sandbox => {
                 for (words, _) in self.settings_of(page) {
                     write(&words, menu.x + pad, y + (h - step) / 2, paint::INK);
                     y += h + gap;
@@ -758,7 +968,7 @@ impl Chrome {
                 for [name, words] in keys::list(self.watching.is_some()) {
                     write(name, menu.x + pad, y, paint::NOTE);
                     write(words, does, y, paint::INK);
-                    y += step + self.art(3.0);
+                    y += self.shortcut_step();
                 }
             }
         }

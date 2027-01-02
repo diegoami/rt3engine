@@ -258,9 +258,15 @@ impl Chrome {
     }
 
     /// The lines of an event, as wide as there is room.
-    fn lines_of(&self, event: &Event, room: i64) -> Vec<(String, Rgb)> {
+    fn lines_of(&self, log: &Log, event: &Event, room: i64) -> Vec<(String, Rgb)> {
         let mut lines = Vec::new();
-        for (words, ink) in [(&event.words, paint::INK), (&event.why, paint::MUTED)] {
+        let whose = log.whose(event).unwrap_or_default().to_string();
+        let all = [
+            (&event.words, paint::INK),
+            (&event.why, paint::MUTED),
+            (&whose, paint::PAID),
+        ];
+        for (words, ink) in all.into_iter().filter(|(words, _)| !words.is_empty()) {
             let mut broken = self.skin.wrap(&self.board, Face::Body, words, room);
             if broken.len() > MOST_LINES {
                 broken.truncate(MOST_LINES);
@@ -292,7 +298,7 @@ impl Chrome {
         let events: Vec<&Event> = events.filter(|one| self.shows_topic(one.topic)).collect();
         let (mut high, mut shown) = (0, 0);
         for event in &events {
-            high += self.lines_of(event, room).len().max(1) as i64 * step;
+            high += self.lines_of(&log, event, room).len().max(1) as i64 * step;
             if high > place.h {
                 break;
             }
@@ -322,7 +328,7 @@ impl Chrome {
         let events = events.filter(|(_, one)| self.shows_topic(one.topic));
         let (mut rows, mut y) = (Vec::new(), top);
         for (index, event) in events.skip(self.book.first) {
-            let lines = self.lines_of(event, room);
+            let lines = self.lines_of(&log, event, room);
             let h = lines.len().max(1) as i64 * step;
             if y + h > bottom {
                 break;
@@ -381,6 +387,8 @@ impl Chrome {
         let log = self.book.log.borrow();
         let note = self.corner_rect();
         let mut y = note.map_or(v.y + pad, |note| note.bottom() + pad / 2);
+        let told = self.told_lines();
+        y = told.last().map_or(y, |(_, line)| line.bottom());
         // Beside the open log there is less room.
         let end = self.log_rect().map_or(v.right(), |panel| panel.x);
         let room = (v.w * 3 / 5).min(end - v.x - 2 * pad);
@@ -389,6 +397,10 @@ impl Chrome {
             let Some(event) = log.events().get(*index).filter(|one| !one.words.is_empty()) else {
                 continue;
             };
+            // That stands over it already, to be clicked.
+            if !told.is_empty() && event.words.starts_with("New locomotive") {
+                continue;
+            }
             let words = self.cut(&event.words, room);
             let line = Rect {
                 x: v.x + pad,
@@ -411,10 +423,14 @@ impl Chrome {
     pub fn corner_rects(&self) -> Vec<Rect> {
         let lines = self.latest_lines().into_iter();
         let lines = lines.map(|(.., line)| line);
-        self.corner_rect().into_iter().chain(lines).collect()
+        let told = self.told_lines().into_iter().map(|(_, line)| line);
+        (self.corner_rect().into_iter().chain(told))
+            .chain(lines)
+            .collect()
     }
 
     pub(super) fn draw_latest(&self, frame: &mut Frame) {
+        self.draw_told(frame);
         let pad = self.art(14.0);
         for (came, words, ink, line) in self.latest_lines() {
             let share = self.fades(came) as u32;

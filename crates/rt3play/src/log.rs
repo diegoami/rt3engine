@@ -14,6 +14,8 @@ use engine::track::{distance, WorldPoint, TERRAIN_CELL_UNITS as CELL_UNITS};
 use rt3ctl::diary::{About, Entry};
 use rt3ctl::goal::{few_letters, goal, shorter, Goal};
 
+use rt3ctl::whose::{Hands, Whose};
+
 use crate::{shots, words};
 
 /// The kinds of things that can be shown and hidden.
@@ -80,6 +82,8 @@ pub struct Event {
     pub quiet: bool,
     /// How many orders were given by then.
     after: usize,
+    /// It is what an order did, and not what came by itself.
+    ordered: bool,
     of: Of,
 }
 
@@ -134,6 +138,8 @@ pub struct Log {
     stations: BTreeMap<usize, (String, WorldPoint)>,
     /// Whether some of the news has no words yet.
     wordless: bool,
+    /// Who gave the orders.
+    hands: Hands,
     /// Changes whenever the list does.
     pub changes: u64,
 }
@@ -141,6 +147,21 @@ pub struct Log {
 impl Log {
     pub fn events(&self) -> &[Event] {
         &self.events
+    }
+
+    /// Says who gave the orders of the game.
+    pub fn tell_hands(&mut self, hands: Hands) {
+        if self.hands != hands {
+            self.hands = hands;
+            self.changes += 1;
+        }
+    }
+
+    /// Whose doing an event is, in words; `None` where nobody ordered it, and in a game that one
+    /// played alone.
+    pub fn whose(&self, event: &Event) -> Option<&'static str> {
+        let order = event.after.checked_sub(1).filter(|_| event.ordered)?;
+        self.hands.of(order).map(Whose::words)
     }
 
     /// Reads what is new in the session. Call it after each order and each tick: a storm and
@@ -161,7 +182,11 @@ impl Log {
         for index in self.orders..session.orders().len() {
             let order = &session.orders()[index].order;
             self.orders = index + 1;
+            let known = self.events.len();
             self.read_order(order, session);
+            for event in self.events.iter_mut().skip(known) {
+                event.ordered = true;
+            }
         }
         self.tick = session.tick();
     }
@@ -183,6 +208,11 @@ impl Log {
         self.changes += 1;
     }
 
+    /// Adds what somebody says who stands beside the game.
+    pub fn say(&mut self, session: &Session, words: &str) {
+        self.add(session, Topic::Money, words, None, Of::Other);
+    }
+
     fn add(
         &mut self,
         session: &Session,
@@ -201,6 +231,7 @@ impl Log {
             at,
             quiet: false,
             after: self.orders,
+            ordered: false,
             of,
         });
     }
@@ -416,6 +447,39 @@ impl Log {
                 }
                 (Topic::Trains, words, None, of)
             }
+            SessionOrder::SetSandbox(chosen) => {
+                let word = |on: bool| if on { "on" } else { "off" };
+                let words = format!(
+                    "Sandbox: all locomotives {}, breakdowns {}, growing towns {}",
+                    word(chosen.any_locomotive),
+                    word(chosen.breakdowns),
+                    word(!chosen.no_growth)
+                );
+                (Topic::Trains, words, None, Of::Other)
+            }
+            SessionOrder::FoundCompany { own, outside, .. } => {
+                let name = session.company_name().unwrap_or("Your company");
+                let (own, outside) = (
+                    rt3ctl::goal::money(*own as f64),
+                    rt3ctl::goal::money(*outside as f64),
+                );
+                let words =
+                    format!("{name} is founded with {own} of yours and {outside} of others");
+                (Topic::Money, words, None, Of::Other)
+            }
+            SessionOrder::HeadFor { train, stop } => {
+                let name = train_called(session, *train);
+                let found = session.trains().into_iter().find(|one| one.id == *train);
+                let route = found.as_ref().and_then(|one| one.route);
+                let to = route.and_then(|(_, schedule)| schedule.stops.get(*stop));
+                let to = to.map_or("another stop", |to| session.called(&to.station.label));
+                (
+                    Topic::Trains,
+                    format!("{name} goes to {to} at once"),
+                    None,
+                    Of::Other,
+                )
+            }
             SessionOrder::NameTrain { train, .. } => {
                 let words = match session.train_name(*train) {
                     Some(name) => format!("Train {train} is called {name}"),
@@ -595,6 +659,7 @@ impl Log {
             at: None,
             quiet: false,
             after: entry.after,
+            ordered: false,
             of: Of::Other,
         };
         self.events.insert(index, event);

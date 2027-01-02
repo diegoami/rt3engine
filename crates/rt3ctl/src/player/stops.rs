@@ -13,11 +13,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine::session::{IndustryView, Session, SessionOrder, StationSize};
+use engine::session::{BuiltStation, IndustryView, Session, SessionOrder, StationSize};
 use engine::track::{distance, nearest_on_segment, WorldPoint, TERRAIN_CELL_UNITS};
 use serde_json::{json, Value};
 
-use super::{lots, Plan, Player, Town};
+use super::kept::{at, exact, list, number, place, whole};
+use super::Area;
+use super::{lots, together, Plan, Player, Town};
 
 /// *Declared*: so far from its track an industry may lie.
 const BY_THE_TRACK: f64 = 9.0 * TERRAIN_CELL_UNITS;
@@ -34,21 +36,88 @@ const TOLD: u64 = 720;
 #[derive(Debug, Clone)]
 pub(super) struct Stop {
     order: SessionOrder,
-    at: WorldPoint,
-    works: usize,
-    name: String,
+    pub(super) at: WorldPoint,
+    pub(super) works: usize,
+    pub(super) name: String,
     owned: bool,
     /// The station at the other end of the train's way, and the plan of that train. Its first end
     /// or its second is the stop.
-    plan: Plan,
+    pub(super) plan: Plan,
     /// What station and train cost, and what is left of a year.
-    cost: f64,
-    net: f64,
-    cargo: String,
-    out: bool,
+    pub(super) cost: f64,
+    pub(super) net: f64,
+    pub(super) cargo: String,
+    pub(super) out: bool,
+    /// The loads of it that lie there and come in a year, and what one gains.
+    lies: f64,
+    a_year: f64,
+    gain: f64,
 }
 
 impl Stop {
+    /// As it was weighed, to be written down in the middle of a month.
+    pub(super) fn keep(&self) -> Value {
+        let SessionOrder::BuildStationOnTrack {
+            path,
+            at: by,
+            flipped,
+            ..
+        } = &self.order
+        else {
+            unreachable!("a stop stands on track");
+        };
+        let plan = &self.plan;
+        let sums = [plan.cost, plan.net, plan.gross, plan.loads, plan.price];
+        let own = [self.cost, self.net, self.lies, self.a_year, self.gain];
+        json!({
+            "path": path, "by": at(*by), "flipped": flipped,
+            "at": at(self.at), "works": self.works, "name": self.name, "owned": self.owned,
+            "ends": plan.ends, "joined": plan.joined, "engine": plan.engine, "cars": plan.cars,
+            "plan": sums.map(exact), "sums": own.map(exact),
+            "cargo": self.cargo, "out": self.out,
+        })
+    }
+
+    pub(super) fn again(kept: &Value) -> Option<Stop> {
+        let sums = |of: &Value| {
+            let all = list(of, number)?;
+            <[f64; 5]>::try_from(all).ok()
+        };
+        let [cost, net, gross, loads, price] = sums(&kept["plan"])?;
+        let plan = Plan {
+            ends: [whole(&kept["ends"][0])?, whole(&kept["ends"][1])?],
+            cost,
+            net,
+            gross,
+            loads,
+            joined: kept["joined"].as_bool()?,
+            engine: whole(&kept["engine"])?,
+            cars: whole(&kept["cars"])?,
+            price,
+        };
+        let [cost, net, lies, a_year, gain] = sums(&kept["sums"])?;
+        Some(Stop {
+            order: SessionOrder::BuildStationOnTrack {
+                path: whole(&kept["path"])?,
+                at: place(&kept["by"])?,
+                flipped: kept["flipped"].as_bool()?,
+                size: StationSize::Small,
+            },
+            at: place(&kept["at"])?,
+            works: whole(&kept["works"])?,
+            name: kept["name"].as_str()?.to_string(),
+            owned: kept["owned"].as_bool()?,
+            plan,
+            cost,
+            net,
+            cargo: kept["cargo"].as_str()?.to_string(),
+            out: kept["out"].as_bool()?,
+            lies,
+            a_year,
+            gain,
+        })
+    }
+
     fn rate(&self) -> f64 {
         self.net / self.cost
     }
@@ -62,6 +131,13 @@ pub(super) struct Told {
     since: u64,
     cost: f64,
     brought: f64,
+    /// What its train should have left in a year, its cargo and whether that comes from there.
+    promised: f64,
+    cargo: String,
+    out: bool,
+    /// The loads of that cargo that should have come in a year, and those that were hauled.
+    loads: [f64; 2],
+    station: Option<usize>,
 }
 
 /// What passes its stations that industry in their reach makes or takes in.
@@ -69,8 +145,10 @@ pub(super) struct Told {
 pub(super) struct Haul {
     /// When the lists were made: the year, and how many stations there were.
     of: (i32, usize),
-    /// By a station's label, what is made there and what is taken in.
-    lists: BTreeMap<String, [BTreeSet<String>; 2]>,
+    /// By a station, what is made in its reach and what is taken in.
+    lists: BTreeMap<usize, [BTreeSet<String>; 2]>,
+    /// What had left it and come to it of each cargo when that was counted last.
+    seen: BTreeMap<(usize, String), [f64; 2]>,
     /// The loads since the beginning, that left works and that came to some.
     pub(super) loads: [f64; 2],
 }
@@ -92,7 +170,7 @@ impl Player {
         least: Option<f64>,
     ) -> bool {
         let bars = self.session.build_bars();
-        if !self.stops_at_works || bars.stations || bars.trains {
+        if !self.stops_at_works || bars.stations || bars.trains || self.leaves(Area::Lines) {
             return false;
         }
         let month = self.month();
@@ -102,14 +180,12 @@ impl Player {
         if self.stops.0 != Some(month) {
             self.stops = (Some(month), self.find_stops());
         }
-        let good = |one: &Stop| {
-            let back = one.net * (left - 0.5) * 0.5 > one.cost;
-            let better = least.is_none_or(|least| one.net > 2.5 * least);
-            one.cost <= most && back && better && one.rate() >= line.max(WORTH_A_YEAR)
+        let good = |bot: &Player, one: &Stop| {
+            bot.is_good_stop(one, most, left, least) && one.rate() >= line.max(WORTH_A_YEAR)
         };
         let worth = |one: &Stop| one.rate() * if one.owned { OWN } else { 1.0 };
         while let Some(best) = (0..self.stops.1.len())
-            .filter(|nth| good(&self.stops.1[*nth]))
+            .filter(|nth| good(self, &self.stops.1[*nth]))
             .max_by(|a, b| worth(&self.stops.1[*a]).total_cmp(&worth(&self.stops.1[*b])))
         {
             let stop = self.stops.1.remove(best);
@@ -126,6 +202,40 @@ impl Player {
             }
         }
         false
+    }
+
+    /// Whether a station of its own reaches a place.
+    pub(super) fn station_reaches(&self, one: &BuiltStation, at: WorldPoint) -> bool {
+        let size = StationSize::ALL[one.size.min(StationSize::ALL.len() - 1)];
+        reaches(&self.session, one.at, size, at)
+    }
+
+    fn is_good_stop(&self, one: &Stop, most: f64, left: f64, least: Option<f64>) -> bool {
+        let back = one.net * (left - 0.5) * 0.5 > one.cost;
+        let better = least.is_none_or(|least| one.net > 2.5 * least);
+        let refused = self.beside.refused.place(one.at);
+        one.cost <= most && back && better && !refused && one.rate() >= WORTH_A_YEAR
+    }
+
+    /// Those that it weighed this month and that are worth it, whether a line is worth more or not.
+    pub(super) fn good_stops(&self, most: f64, left: f64, least: Option<f64>) -> Vec<Stop> {
+        let now = self.stops.0 == Some(self.month());
+        let stops = self.stops.1.iter().filter(|_| now);
+        let good = stops.filter(|one| self.is_good_stop(one, most, left, least));
+        good.cloned().collect()
+    }
+
+    /// The same stop with the train that somebody wants for it.
+    pub(super) fn weigh_again(&mut self, stop: &Stop) -> Option<Stop> {
+        let works = self.session.industry(stop.works)?;
+        self.look_at_rows();
+        self.weigh_stop(&works, stop.order.clone(), stop.at)
+    }
+
+    /// Builds one of them, whichever somebody chose.
+    pub(super) fn take_stop(&mut self, stop: &Stop) -> bool {
+        self.stops.1.retain(|one| one.works != stop.works);
+        self.build_stop(stop)
     }
 
     /// Every industry by its track that a station there would be worth.
@@ -220,8 +330,12 @@ impl Player {
         let kept = std::mem::replace(&mut self.session, tried);
         let name = self.name_of(works);
         let new = self.add_stop(name.clone(), at, works.works);
+        // Those who travel from there are taken by the stations near by as well.
+        self.goods_alone = self.knows_makers;
+        let made = self.towns[new].made.clone();
         let chains = self.chains();
-        let mut best: Option<(Plan, String, bool)> = None;
+        type Found = (Plan, (f64, String, [f64; 3]), bool);
+        let mut best: Option<Found> = None;
         for other in 0..new {
             let ends = [other, new];
             let away = distance(self.towns[other].at, at);
@@ -233,18 +347,32 @@ impl Player {
                 continue;
             }
             let [here, there] = [new, other].map(|town| &self.towns[town].goods);
-            let gains = |from, to, names: &BTreeSet<&String>| {
-                let all = lots(from, to).into_iter();
+            let gains = |from, to, names: &BTreeSet<&String>, made: &[(String, f64)]| {
+                let all = lots(from, to).into_iter().map(|mut lot| {
+                    let known = made.iter().find(|one| one.0 == lot.cargo);
+                    lot.made = known.map_or(0.0, |one| one.1);
+                    // For a train that calls once a month: what is told of it, no more.
+                    lot.a_year = lot.comes(12.0);
+                    lot
+                });
                 let all = all.filter(|lot| names.iter().any(|name| *name == lot.cargo));
                 let best = all.max_by(|a, b| (a.gain * a.a_year).total_cmp(&(b.gain * b.a_year)));
-                best.map(|lot| (lot.gain * lot.a_year, lot.cargo.to_string()))
+                best.map(|lot| {
+                    let what = [lot.loads, lot.a_year, lot.gain];
+                    (lot.gain * lot.a_year, lot.cargo.to_string(), what)
+                })
             };
-            let made = gains(here, there, &works.trade.makes.iter().collect());
-            let taken = gains(there, here, &works.trade.ways.iter().flatten().collect());
+            let made = gains(here, there, &works.trade.makes.iter().collect(), &made);
+            let taken = gains(
+                there,
+                here,
+                &works.trade.ways.iter().flatten().collect(),
+                &self.towns[other].made,
+            );
             let (cargo, out) = match (made, taken) {
-                (Some(a), Some(b)) if a.0 >= b.0 => (a.1, true),
-                (_, Some(b)) => (b.1, false),
-                (Some(a), None) => (a.1, true),
+                (Some(a), Some(b)) if a.0 >= b.0 => (a, true),
+                (_, Some(b)) => (b, false),
+                (Some(a), None) => (a, true),
                 (None, None) => continue,
             };
             let plan = self.plan(ends, &chains, None);
@@ -252,9 +380,10 @@ impl Player {
                 best = Some((plan, cargo, out));
             }
         }
+        self.goods_alone = false;
         self.session = kept;
         self.take_stop_off(new);
-        let (plan, cargo, out) = best?;
+        let (plan, (_, cargo, [lies, a_year, gain]), out) = best?;
         let upkeep = self
             .session
             .prices()
@@ -270,6 +399,9 @@ impl Player {
             net: plan.net - price * upkeep,
             cargo,
             out,
+            lies,
+            a_year,
+            gain,
         })
     }
 
@@ -279,7 +411,7 @@ impl Player {
             return false;
         }
         let new = self.add_stop(stop.name.clone(), stop.at, stop.works);
-        if stop.plan.ends[1] != new || !self.run_train(&stop.plan, None) {
+        if stop.plan.ends[1] != new || !self.run_the_first(&stop.plan) {
             // The station goes with the train that is not to be had. A train that was bought and
             // finds no way is sent elsewhere like any other.
             if !self.services.iter().any(|one| one.ends.contains(&new)) {
@@ -300,13 +432,22 @@ impl Player {
             true => format!("brings {cargo} from {whose} {} to {other}", stop.name),
             false => format!("brings {cargo} from {other} to {whose} {}", stop.name),
         });
+        self.beside.did = Some(together::Deed::Stop(stop.clone()));
         self.told_stops.push(Told {
             town: new,
             name: stop.name.clone(),
             since: self.now(),
             cost: stop.cost,
             brought: 0.0,
+            promised: stop.plan.net,
+            cargo: stop.cargo.clone(),
+            out: stop.out,
+            loads: [stop.a_year, 0.0],
+            station: self.towns[new].station,
         });
+        if self.trace {
+            self.decisions.push(json!({"stop": stop.name, "cargo": stop.cargo, "lies": stop.lies, "a_year": stop.a_year, "gain": stop.gain, "promised": stop.plan.net}));
+        }
         true
     }
 
@@ -337,6 +478,7 @@ impl Player {
             shut: false,
             closed: None,
             works: Some(works),
+            made: Vec::new(),
         });
         if let Some(sight) = &mut self.sight {
             sight.houses.push(0.0);
@@ -382,8 +524,9 @@ impl Player {
         }
     }
 
-    /// Counts the loads of a trip that industry in reach of its ends made or takes in.
-    pub(super) fn count_works_loads(&mut self, ends: [&str; 2], cargo: &str, loads: f64) {
+    /// Counts what its trains hauled since the last time that industry in reach of either end
+    /// made or takes in. A trip's receipt is of the whole round and tells no end.
+    pub(super) fn count_works_loads(&mut self) {
         let of = (self.year(), self.session.built_stations().len());
         if self.haul.of != of {
             self.haul.of = of;
@@ -394,7 +537,7 @@ impl Player {
                 let Some(reach) = self.session.station_reach(station.at, size) else {
                     continue;
                 };
-                let lists = self.haul.lists.entry(station.label.clone()).or_default();
+                let lists = self.haul.lists.entry(station.id).or_default();
                 for one in &all {
                     if distance(reach.middle, one.at) <= reach.radius {
                         lists[0].extend(one.trade.makes.iter().cloned());
@@ -403,10 +546,31 @@ impl Player {
                 }
             }
         }
-        for (side, end) in ends.into_iter().enumerate() {
-            let lists = self.haul.lists.get(end);
-            if lists.is_some_and(|lists| lists[side].contains(cargo)) {
-                self.haul.loads[side] += loads;
+        let now = self.now();
+        for station in self.session.built_stations() {
+            for (cargo, loads) in self.session.hauls(station.id) {
+                let key = (station.id, cargo);
+                let before = self.haul.seen.get(&key).copied().unwrap_or_default();
+                if before == loads {
+                    continue;
+                }
+                let lists = self.haul.lists.get(&station.id);
+                for side in [0, 1] {
+                    let new = loads[side] - before[side];
+                    if lists.is_some_and(|lists| lists[side].contains(&key.1)) {
+                        self.haul.loads[side] += new;
+                    }
+                    let own = |one: &&mut Told| {
+                        now <= one.since + TOLD
+                            && one.station == Some(station.id)
+                            && one.cargo == key.1
+                            && usize::from(!one.out) == side
+                    };
+                    for one in self.told_stops.iter_mut().filter(own) {
+                        one.loads[1] += new;
+                    }
+                }
+                self.haul.seen.insert(key, loads);
             }
         }
     }
@@ -422,11 +586,18 @@ impl Player {
                 "cost": one.cost.round(),
                 "two_full_years": now >= one.since + TOLD,
                 "brought": one.brought.round(),
+                "promised_a_year": one.promised.round(),
+                "cargo": one.cargo,
+                "out": one.out,
+                "loads_a_year_promised": (one.loads[0] * 10.0).round() / 10.0,
+                "loads": (one.loads[1] * 10.0).round() / 10.0,
             })
         });
         let [out, into] = self.haul.loads.map(|loads| (loads * 10.0).round() / 10.0);
         json!({
             "stops": stops.collect::<Vec<_>>(),
+            "first_line": self.record_of_first_line(),
+            "lines": self.record_of_lines(),
             "loads_from_works": out,
             "loads_to_works": into,
         })
@@ -438,6 +609,7 @@ mod tests {
     use crate::player::{controlled_with_objectives, Options, Planning, Style};
     use crate::session_cmd::new_map_session;
     use engine::session::Session;
+    use rt3_kit::events::kind::Period;
     use serde_json::Value;
 
     /// *Ireland* 441: stations at industry by its own track, each with a train, and the same
@@ -475,7 +647,19 @@ mod tests {
         assert_eq!(told(&first, "a station by our own line, at"), stops);
         assert_eq!(told(&first, ": brings "), stops);
         assert_eq!(first.session.state_digest(), again.session.state_digest());
-        let before = play(false, Planning::Objective);
+        // What its stations sent and got is all that its trains hauled, and most of what a stop
+        // is told to have sent left it on the way back of a round that began elsewhere.
+        let game = &first.session;
+        let all = game.hauled(None, Period::LifeToDate).unwrap();
+        let ends = game
+            .built_stations()
+            .iter()
+            .flat_map(|one| game.hauls(one.id));
+        let [out, into] = ends.fold([0.0; 2], |sum, (_, one)| [sum[0] + one[0], sum[1] + one[1]]);
+        assert!(all > 1_000.0, "{all}");
+        assert!((out - all).abs() < 0.01 * all, "{out} left of {all}");
+        assert!((into - all).abs() < 0.01 * all, "{into} came of {all}");
+        let before = play(false, Planning::ObjectiveOf(11));
         assert!(before.stops["stops"].as_array().unwrap().is_empty());
     }
 }

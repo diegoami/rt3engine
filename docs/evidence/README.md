@@ -81,7 +81,8 @@ Checks self-skip without `RT3_HOME` (CI).
 | `bot-stations-v1.md` | Version 10 of the bot takes the stations of a line back with it: its condition, written before its games, and 136 pairs judged by it (2026-12-29) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
 | `bot-branch-v1.md` | Version 11 of the bot leaves its own track where that is cheaper than a second line beside it: its condition, two rounds of 136 pairs, the first missed and the second held (2026-12-30) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with what the page names |
 | `bot-works-v1.md` | What industries bring the bot's railway, counted over all maps before anything was built for it (2026-12-30) | the counting examples that the page names |
-| `bot-stops-v1.md` | Version 12 of the bot, stations at industry by its own track: its condition, written before its games; not judged yet | as its condition says |
+| `bot-stops-v1.md` | Version 12 of the bot, stations at industry by its own track: its condition, written before its games, and 136 pairs judged by it: it holds, narrowly | as its condition says |
+| `bot-yield-v1.md` | What industry gives a train, version 13 of the bot that reckons with it (missed) and version 14 that also reckons that a load gains half from the second year on (holds, in use): conditions written before their games, 136 pairs each (#554) | `tools/bot-versions.sh` and `tools/bot-judge.py`, with the lists in `bot-trials/`; `works_yield` and `price_gap` in `crates/rt3ctl/examples/` |
 | `bot-mirrored-v1.md` | The bot in a mirrored game: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
 | `bot-houses-v1.md` | The bot takes houses down for a line: its condition and its games (2026-12-28) | the page names the commits, the lists and the tables |
 | `mirror-ten-years-v1.md` | Our bot plays ten years of the original 1.05 by itself, through saves and orders: what stands there, and what one month of ours foretells (#737) | the page names the commands; saves are private |
@@ -106,6 +107,27 @@ Checks self-skip without `RT3_HOME` (CI).
 | `same-on-every-machine-v1.md` | Why a recording parted on Windows: the platform's sines in their last digit; the engine's own angles and powers, exactly rounded (`angles` 1, #757) | `cargo test --release -p engine --test same_everywhere` |
 | `scenario-starts-v1.md`, `.tsv` | How each of the 41 scenarios starts with costs: date, cash, level, goals, medals and the year of the loss; eight held against saves of the original | `cargo test --release -p rt3play --test other_scenarios` |
 | `goals-in-full-v1.md` | What the 41 maps ask for and how they are lost, beside the year without a medal: six were told too shortly, eight are lost without a company (#754) | `cargo test -p rt3ctl --test goal_in_full` with `RT3_HOME`; read from the maps' events, one seen in the original |
+| `famous-trains-v1.md` | When a train becomes famous in the original, and here (`trains` 11) | `cargo test -p rt3ctl --test state_of_saves`, `cargo test -p rt3play --test window_new`; read from 405 saves, as the page says |
+| `send-a-train-v1.md` | A running train sent to another of its stops at once, measured in the original | `cargo test -p engine --test train_priority` |
+| `found-a-company-v1.md` | Founding one's company: what may be put in, and what comes of it | `cargo test -p rt3ctl --test founding` |
+| `without-a-company-v1.md` | Who has lost their company plays on (`money` 6) | `cargo test -p engine --test mergers`, `cargo test -p engine --test chair` |
+| `start-of-a-game-v1.md` | The start year of a scenario, and how the original starts a sandbox (`sandbox` 1) | `cargo test -p rt3ctl --test start_of_a_game` |
+| `new-things-v1.md` | Windows for new locomotives, the first industry of its kind, and other recipes | `cargo test -p rt3play --test window_new` |
+| `ledger-at-new-year-v1.md` | The ledger as a year ends | `cargo test -p rt3play --test window_new` |
+| `finding-and-views-v1.md` | Finding a town by its letters, and ten kept views | `cargo test -p rt3play --test window_find` |
+| `stock-market-v1.md` | The stock market as the original shows it | `cargo test -p rt3play --test window_exchange` |
+| `newspaper-v1.md` | The newspaper on the original's sheet | `cargo test -p rt3play --test window_news` |
+| `portraits-v1.md` | The portraits of the original's 41 characters | `cargo test -p rt3play --test window_exchange` |
+| `speed-record-window-v1.md` | The window of a famous train, and its star | `cargo test -p rt3play --test window_new` |
+| `founding-window-v1.md` | The window in which one's company is founded | `cargo test -p rt3play --test window_founding` |
+| `green-arrow-v1.md` | The arrows beside a train's stops | `cargo test -p rt3play --test window_new` |
+| `alone-page-v1.md` | The page of a player without a company | `cargo test -p rt3play --test window_founding` |
+| `together-v1.md` | Playing together with the bot: what it offers, and that its first choices are its own game (#776) | `cargo run --release -p rt3ctl --example along`, as the page names it; `cargo test -p rt3ctl --test fair_play` |
+| `plan-of-the-month-design-v1.md` | How a player meets the bot in the window (#776) | `cargo test --release -p rt3play --test window_plan` |
+| `together-first-sight-v1.md` | Playing together as somebody new to it: what was not clear, what was mended, what is left (#776) | read from the pictures; the mended things by `cargo test --release -p rt3play --test window_plan` |
+| `town-names-v1.md` | The names of the maps' towns, letter by letter, and what the lost letter changed (#780) | `cargo test --release -p rt3ctl --test town_names` |
+| `start-screen-year-and-sandbox-v1.md` | The year and the sandbox on the start screen | `cargo test -p rt3play --test window_sandbox` |
+| `gaps-against-openrt3-v1.md` | What rt3engine lacked against the original, in the order of weight, 2026-12-31 (#764) | two programs side by side, by hand; pictures on the private Drive |
 | `claims-tried-v1.md` | The claims C1, C2, C4 to C7 and C12 of `v0.12.0`, tried by one who built parts of them, to find what is wrong before a reviewer does (2026-12-30) | what the page names for each claim |
 | `bot-claims-check-v1.md` | How to check the claims C10 and C11 on the bot, with and without an installation, and how each check can fail | the commands on the page |
 | `small-map-v1.md` | What the small map of the running original 1.05 shows, and what ours shows beside it, with the colours (#702) | looked at by hand in War Effort and Germantown; the pictures are private; ours: `cargo test --release -p rt3play --test window_smallmap` |

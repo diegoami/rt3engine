@@ -221,7 +221,9 @@ fn it_goes_on_with_a_company_in_debt() {
     assert!(played.assets().bonds <= debt);
 }
 
-/// A line that a person laid and bought no train for gets one, where that should pay.
+/// A line that a person laid and bought no train for gets one, where that should pay: between its
+/// two stations, or from one of them to a station that the bot puts at an industry by that line
+/// (since its version 14, from the meat packing plant near Dublin).
 #[test]
 fn a_line_that_waits_for_its_train_gets_one() {
     let Some(home) = home() else { return };
@@ -236,12 +238,24 @@ fn a_line_that_waits_for_its_train_gets_one() {
         let own = line(&mut session, ends);
         session.step_ticks(41);
         answer(&mut session);
+        let known = session.orders().len();
         let played = goes_on(&home, map, session, 12);
-        let sent = |one: &&engine::session::TimedOrder| {
-            matches!(&one.order, SessionOrder::AssignSchedule { stops, .. }
-            if stops.iter().all(|stop| own.contains(stop)))
+        // Until the bot lays track of its own there is none but this line to run on.
+        let lays = |one: &engine::session::TimedOrder| {
+            let order = &one.order;
+            matches!(
+                order,
+                SessionOrder::BuildTrackPath(_) | SessionOrder::LayTrack { .. }
+            )
         };
-        let sent = played.orders().iter().filter(sent).count();
+        let given = &played.orders()[known..];
+        let laid = given.iter().position(lays).unwrap_or(given.len());
+        let sent = |(nth, one): &(usize, &engine::session::TimedOrder)| {
+            matches!(&one.order, SessionOrder::AssignSchedule { stops, .. }
+            if stops.iter().all(|stop| own.contains(stop))
+                || *nth < laid && stops.iter().any(|stop| own.contains(stop)))
+        };
+        let sent = given.iter().enumerate().filter(sent).count();
         assert!(sent > 0);
     }
 }

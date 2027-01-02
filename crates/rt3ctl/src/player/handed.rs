@@ -33,6 +33,9 @@ pub fn why_not(session: &Session) -> Option<&'static str> {
     None
 }
 
+/// So much stays in hand where what was left half done is finished.
+const LEFT_IN_HAND: f64 = 20_000.0;
+
 impl Player {
     /// Takes the railway as it stands on the day it is handed over: what its trains earn is
     /// counted from now on.
@@ -73,6 +76,13 @@ impl Player {
         self.take_over_trains();
     }
 
+    /// What it looks at in a month of a railway that was handed over, before all else.
+    pub(super) fn look_at_what_is_handed(&mut self) {
+        self.look_at_engines();
+        self.look_at_stations();
+        self.know_its_land();
+    }
+
     /// Takes a town whose middle lies in the water for one of the land its track goes to.
     pub(super) fn know_its_land(&mut self) {
         let chains = self.chains();
@@ -92,8 +102,10 @@ impl Player {
     pub(super) fn send_who_stands(&mut self) {
         let trains = self.session.trains();
         let stopped = trains.iter().filter(|train| train.stopped);
+        let stopped = stopped.filter(|train| !self.beside.trains.contains(&train.id));
         let stopped: Vec<usize> = stopped.map(|train| train.id).collect();
-        let known: BTreeSet<usize> = self.services.iter().map(|one| one.train).collect();
+        let services = self.services.iter().map(|one| one.train);
+        let known: BTreeSet<usize> = services.chain(self.beside.trains.iter().copied()).collect();
         let idle = trains.iter().filter(|train| train.route.is_none());
         let idle: Vec<usize> = idle.map(|train| train.id).collect();
         for train in stopped {
@@ -122,19 +134,23 @@ impl Player {
         }
     }
 
+    /// Builds the towers and sheds that the trains there need, before all else.
+    pub(super) fn serve_what_is_handed(&mut self) {
+        self.serve_them_within(|bot| bot.cash() - LEFT_IN_HAND);
+    }
+
     /// Buys a train for each line that has none, where one pays its own way: a line of the
     /// bot's comes with its train, and one that a person laid may wait for it. It takes less
     /// to do this than to begin something: the track is paid for. So with towers and sheds: a
     /// train without water crawls, and a company in debt cannot wait until it has money to spare.
     ///
-    /// Each line is tried once (`tried`): a train that is given up there is not bought again.
-    pub(super) fn finish_the_lines(&mut self, tried: &mut BTreeSet<[usize; 2]>) {
-        const LEFT_IN_HAND: f64 = 20_000.0;
-        self.serve_them_within(|bot| bot.cash() - LEFT_IN_HAND);
+    /// Each line is tried once (`tried_lines`): a train that is given up there is not bought again.
+    pub(super) fn finish_the_lines(&mut self) {
         loop {
             let chains = self.chains();
             let run = self.services.iter().filter_map(|one| chains[one.ends[0]]);
-            let run: BTreeSet<usize> = run.collect();
+            let mut run: BTreeSet<usize> = run.collect();
+            run.extend(self.where_others_run(&chains));
             let most = self.cash() - LEFT_IN_HAND;
             let idle = |[a, _]: [usize; 2], joined: bool| {
                 joined && chains[a].is_some_and(|chain| !run.contains(&chain))
@@ -142,13 +158,13 @@ impl Player {
             self.finishes = true;
             let plans = self.plans_between(&chains, most, None, None, idle);
             self.finishes = false;
-            let new = |plan: &Plan| plan.net > 0.0 && !tried.contains(&plan.ends);
+            let new = |plan: &Plan| plan.net > 0.0 && !self.tried_lines.contains(&plan.ends);
             let pays = plans.into_iter().filter(new);
             let best = pays.max_by(|a, b| a.net.total_cmp(&b.net));
             let Some(plan) = best else {
                 return;
             };
-            tried.insert(plan.ends);
+            self.tried_lines.insert(plan.ends);
             if !self.carry_out(plan, None, |_| true) {
                 return;
             }

@@ -313,17 +313,33 @@ impl Window {
         if filed && !self.chrome.file_open() {
             self.click_control(Control::File, t_ms);
         }
-        let (x, y) = self
-            .chrome
-            .rect_of(control)
-            .unwrap_or_else(|| panic!("{control:?} is shown"))
-            .centre();
+        let of_the_new = matches!(
+            control,
+            Control::NewLook | Control::NewTrains | Control::NewName | Control::LeaveNew
+        );
+        if !of_the_new {
+            self.leave_new(t_ms);
+        }
+        self.click_shown(control, t_ms)
+    }
+
+    fn click_shown(&mut self, control: Control, t_ms: u64) -> Routed {
+        let (x, y) = rect_of(&self.chrome, control).centre();
         self.click((x as f32, y as f32), t_ms)
+    }
+
+    /// Closes each window that tells of something new, as a player does who is at something
+    /// else: the clock waits for that.
+    pub fn leave_new(&mut self, t_ms: u64) {
+        while self.chrome.novelty_rect().is_some() {
+            self.click_shown(Control::LeaveNew, t_ms);
+        }
     }
 
     /// Reads what the map says until nothing is open any more: closes each sheet, with
     /// the first answer to a question.
     pub fn read_on(&mut self, t_ms: u64) {
+        self.leave_new(t_ms);
         while self.chrome.news_sheet().is_some() {
             let asks = self.chrome.rect_of(Control::Answer(0)).is_some();
             let done = if asks {
@@ -414,6 +430,31 @@ impl Installed {
         let mut window = Installed::resume(dir, width, height)?;
         window.chrome.open_briefing();
         Some(window)
+    }
+
+    /// A new sandbox as the original has it, which has no goal.
+    pub fn open_sandbox(dir: &std::path::Path, map: &str, size: (u32, u32)) -> Option<Window> {
+        let home = std::env::var_os("RT3_HOME").map(std::path::PathBuf::from)?;
+        let (checkpoint, log) = (dir.join("session.json"), dir.join("orders.jsonl"));
+        let _ = std::fs::remove_file(&checkpoint);
+        let _ = std::fs::remove_file(&log);
+        let _ = rt3ctl::session_cmd::run(rt3ctl::session_cmd::SessionCommand {
+            checkpoint,
+            log,
+            path: Some(home),
+            json: false,
+            action: rt3ctl::session_cmd::Action::InitMapChosen {
+                map: map.to_string(),
+                months: 400,
+                seed: 7,
+                costs: false,
+                choices: rt3ctl::session_cmd::Choices {
+                    sandbox: Some(engine::session::Sandbox::default()),
+                    ..Default::default()
+                },
+            },
+        });
+        Installed::resume(dir, size.0, size.1)
     }
 
     /// The window over a pair already in the directory, as a program

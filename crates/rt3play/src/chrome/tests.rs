@@ -1776,6 +1776,7 @@ fn a_trains_row_says_what_each_part_of_it_is() {
     let locomotive = all.locomotives[0].0.trim_end_matches(".lco").to_string();
     let look = TrainLook {
         name: None,
+        famous: false,
         priority: None,
         place: "Guildford".to_string(),
         doing: Some("At the station".to_string()),

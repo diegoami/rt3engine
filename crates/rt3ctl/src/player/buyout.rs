@@ -20,7 +20,7 @@ use engine::money::Deal;
 use engine::session::Outlook;
 use rt3_kit::companies::BOND;
 
-use super::Player;
+use super::{Area, Player};
 use crate::goal::{Goal, Want, What};
 
 /// What a company should earn in a year of what buying it comes to.
@@ -117,7 +117,7 @@ impl Player {
     /// Takes as many bonds as pay for something at once, or none.
     fn borrow_for(&mut self, sum: f64) {
         let missing = sum - self.spare();
-        if missing <= 0.0 {
+        if missing <= 0.0 || self.leaves(Area::Money) {
             return;
         }
         let each = f64::from(BOND) * 0.98;
@@ -136,6 +136,9 @@ impl Player {
 
     fn offer(&mut self, target: &Target) {
         let Target { company, price, .. } = *target;
+        // Said before the vote: what comes of it nobody knows who is asked whether to offer.
+        let words = format!("Offer ${price} a share for {}", target.name);
+        self.beside.offered = Some((words, target.sum));
         if !self.deal(Deal::OfferMerger { company, price }) {
             return;
         }

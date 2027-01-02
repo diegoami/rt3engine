@@ -29,6 +29,9 @@ const BULLDOZER_AT: usize = 0x4adf;
 const MERGING_AT: usize = 0x4adb;
 const DISMISSAL_AT: usize = 0x4ac7;
 const TAKEOVER_AT: usize = 0x4acf;
+/// No company is founded, and nobody founds a second one.
+const FOUNDING_AT: usize = 0x4ad3;
+const ONE_COMPANY_AT: usize = 0x4ad7;
 
 /// The deals a map bars, and the bulldozer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +56,8 @@ pub struct Bars {
     /// Nobody becomes chairman of a company that another runs. No part of an opening's text:
     /// it bears on an order alone that no game had before.
     pub takeover: bool,
+    /// A player who has lost their company founds no other. The same is true of it.
+    pub another: bool,
 }
 
 /// How the player of a new game starts.
@@ -92,6 +97,7 @@ pub fn read(bytes: &[u8]) -> Option<Start> {
             merging: barred(MERGING_AT)?,
             dismissal: barred(DISMISSAL_AT)?,
             takeover: barred(TAKEOVER_AT)?,
+            another: barred(FOUNDING_AT)? || barred(ONE_COMPANY_AT)?,
         },
     })
 }

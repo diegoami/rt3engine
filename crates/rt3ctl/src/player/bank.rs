@@ -27,6 +27,7 @@ use engine::money::Deal;
 use engine::session::SessionOrder;
 use rt3_kit::companies::{Line, BOND};
 
+use super::together::Deed;
 use super::{best_investment, Player};
 use crate::goal::{Goal, Want, What};
 
@@ -79,6 +80,7 @@ impl Player {
         let cost = plan.cost;
         let first = self.session.orders().len() + 1;
         if cost > have && gain > WORTH_BORROWING * bond.rate && self.deal(Deal::IssueBond) {
+            self.beside.did = Some(Deed::line(plan, None));
             if self.trace {
                 let mut decision = serde_json::json!({
                     "date": self.session.date().map(|date| date.to_string()),

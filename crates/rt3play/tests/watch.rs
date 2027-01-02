@@ -613,6 +613,7 @@ fn the_bot_plays(map: &'static str, seed: u64, months: Option<u32>) -> Option<Ve
         map,
         level: Default::default(),
         computer_players: 0,
+        start_year: None,
         seed,
     };
     let skin = Rc::new(Skin::plain());
@@ -782,6 +783,7 @@ fn the_view_rides_beside_a_new_train_as_it_leaves() {
         map: "Britain",
         level: Default::default(),
         computer_players: 0,
+        start_year: None,
         seed: 7,
     };
     let skin = Rc::new(Skin::plain());

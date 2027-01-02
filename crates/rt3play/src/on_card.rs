@@ -154,7 +154,8 @@ impl Shift {
 pub(crate) struct Glow {
     /// The months that it stands at.
     at: Option<f64>,
-    noon: bool,
+    /// The hour that it is held at.
+    stays: Option<u32>,
     /// How much brighter nights are than they were, 0 to 1.
     brighter: f64,
     /// The grade of weather that it stands at, and the one that is held.
@@ -173,9 +174,9 @@ const NOON: f64 = 6.5;
 const GRADES_A_SECOND: f64 = 4.0;
 
 impl Glow {
-    /// Holds the light at noon, makes nights brighter, and holds a grade of weather.
-    pub fn set(&mut self, noon: bool, brighter: f64, held: Option<f64>) {
-        (self.noon, self.brighter, self.held) = (noon, brighter, held);
+    /// Holds the light at an hour, makes nights brighter, and holds a grade of weather.
+    pub fn set(&mut self, hour: Option<u32>, brighter: f64, held: Option<f64>) {
+        (self.stays, self.brighter, self.held) = (hour, brighter, held);
     }
 
     fn sky(&self, months: f64) -> f64 {
@@ -223,9 +224,9 @@ impl Glow {
     }
 
     fn goal(&self, months: f64) -> f64 {
-        match self.noon {
-            true => NOON,
-            false => months,
+        match self.stays {
+            Some(hour) => NOON + f64::from(hour) - 12.0,
+            None => months,
         }
     }
 }
@@ -997,13 +998,22 @@ mod tests {
         // Two years on it is the same light.
         glow.pass(16, 66.01);
         assert!((glow.at.unwrap() - 66.01).abs() < 1e-9);
-        glow.set(true, 0.0, Some(0.0));
+        glow.set(Some(12), 0.0, Some(0.0));
         for _ in 0..40 {
             glow.pass(50, 70.0);
         }
         assert_eq!(glow.light(70.0, false), gpu3d::Daylight::after(NOON));
         assert_eq!(glow.behind(70.0), 0);
-        glow.set(false, 0.0, None);
+        // Every hour can be held, and is the one that is told.
+        for hour in 0..24 {
+            glow.set(Some(hour), 0.0, Some(0.0));
+            for _ in 0..40 {
+                glow.pass(50, 70.0);
+            }
+            assert_eq!(glow.behind(70.0), 0);
+            assert!((glow.hour(70.0) - f64::from(hour)).abs() < 1e-6, "{hour}");
+        }
+        glow.set(None, 0.0, None);
         assert!(glow.behind(70.0) != 0);
     }
 
@@ -1023,7 +1033,7 @@ mod tests {
             glow.pass(200, 6.0);
         }
         assert!(glow.light(6.0, false).rain == 1.0 && glow.behind(6.0) == 0);
-        glow.set(false, 0.0, Some(0.0));
+        glow.set(None, 0.0, Some(0.0));
         assert!(glow.behind(6.0) != 0);
         for _ in 0..12 {
             glow.pass(200, 6.0);

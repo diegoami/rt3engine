@@ -16,6 +16,10 @@ use crate::rng::SplitMix64;
 /// The step as it is now, for a game's boot record.
 /// From 2 on the towns' sizes change by the year (`grow.rs`).
 pub const TOWNS_VERSION: u32 = 2;
+/// The same step on a map that has a town whose name takes a letter beyond ASCII. It is read
+/// as the map has it, so that whoever looks for the town by its name finds it (#780). Only
+/// such a map has this version.
+pub const TOWNS_NAMED_VERSION: u32 = 3;
 
 const MONTH: f64 = 1.0 / 12.0;
 /// The part of what is lacking that a month closes, and of a town that a year replaces.
@@ -120,6 +124,21 @@ impl Freight {
     /// Whether the map's days pass by the hour (*Use Slow Date*).
     pub fn has_slow_date(&self) -> bool {
         self.change.as_ref().is_some_and(|change| change.plan.slow)
+    }
+
+    /// The town nearest to a place in the world.
+    pub(crate) fn nearest_town(&self, [x, z]: [f64; 2]) -> Option<String> {
+        let towns = &self.change.as_ref()?.plan.rules.towns;
+        let far = |town: &&super::settle::Town| {
+            let [x, z] = [
+                x / super::CELL_UNITS - town.x,
+                z / super::CELL_UNITS - town.z,
+            ];
+            x * x + z * z
+        };
+        let towns = towns.iter().filter(|town| !town.region);
+        let nearest = towns.min_by(|a, b| far(a).total_cmp(&far(b)));
+        nearest.map(|town| town.name.clone())
     }
 
     /// The towns, regions left out, by their names, with their sizes now, in a game that has

@@ -97,11 +97,14 @@ fn wander_through(
             "{size:?}: sheets on each other: {sheets:?}"
         );
         for (sheet, rect) in sheets {
-            // The ledger is a book, and has a cover of its own.
+            // The ledger is a book with a cover of its own, the papers are printed on theirs,
+            // and the stock market stands in place of the panes.
             let book = window.chrome.controls();
-            let book = book
-                .iter()
-                .any(|(control, _)| matches!(control, Control::TurnLedger(_)));
+            let book = book.iter().any(|(control, _)| {
+                matches!(control, Control::TurnLedger(_) | Control::Trade { .. })
+            });
+            let paper = window.chrome.open();
+            let book = book || paper.iter().any(|words| words.ends_with("newspaper"));
             // The file menu is a picture of its own in the original's art.
             let own = book || sheet == "file menu";
             if !own && seen.insert(sheet) {
@@ -143,6 +146,14 @@ fn every_word_has_room_in_the_originals_letters() {
         drop(window);
         let _ = std::fs::remove_dir_all(&dir);
     }
+    // A sandbox has neither a goal nor money, and every button of its own.
+    for size in [(640, 480), (1920, 1080)] {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let window = Installed::open_sandbox(&dir, "Germany", size);
+        let kinds = wander_through(&mut window.expect("a sandbox"), 170, size, &mut framed);
+        assert!(kinds > 40, "{size:?}: {kinds} kinds of control");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     // The kinds of sheet whose frame was held against the installation's.
     for sheet in [
         "briefing",
@@ -153,6 +164,38 @@ fn every_word_has_room_in_the_originals_letters() {
         "rights",
     ] {
         assert!(framed.contains(sheet), "{sheet} never opened: {framed:?}");
+    }
+}
+
+/// The line of the medals tells to its end, which is the year in which the game is lost, in
+/// every window: a mend of it was once guarded by nothing (#779).
+#[test]
+fn the_line_of_the_medals_is_told_to_its_end() {
+    let dir = std::env::temp_dir().join(format!("rt3play-medals-{}", std::process::id()));
+    for map in ["Mississippi Valley", "France", "War Effort"] {
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let Some(mut window) = Installed::open_map(&dir, map, SIZES[0], true) else {
+            eprintln!("RT3_HOME unset; skipping the line of the medals");
+            return;
+        };
+        window.click_control(Control::Start, 10);
+        window.read_on(60);
+        for (nth, size) in SIZES
+            .into_iter()
+            .chain([(720, 480), (1000, 1000)])
+            .enumerate()
+        {
+            rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+            settle(&mut window, 1_000 + 100 * nth as u64);
+            let world = window.host.frame().expect("drawable");
+            let state = window.host.chrome_state(window.clock.paused());
+            assert!(state.lost.is_some(), "{map} can be lost");
+            window.chrome.compose(&world, &state);
+            let cut = window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{map} at {size:?}: cut off: {cut:?}");
+        }
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

@@ -12,8 +12,9 @@ use engine::services::Serves;
 use engine::session::Overlook;
 use engine::session::StationSize;
 
-use super::{Control, List, MapMove, MenuDo, MenuPage, Viewing};
+use super::{Control, List, MapMove, MenuDo, MenuPage, PlanDo, Viewing, Who};
 use crate::clock::Speed;
+use crate::options::Decides;
 use crate::railway::{BankPage, LedgerPage, WorksPage};
 use crate::Projection;
 
@@ -443,6 +444,10 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Settings => "Settings",
         Control::Resign => "Resign",
         Control::Start => "Start",
+        Control::Found => "Your company",
+        Control::FoundNow => "Found it",
+        Control::LeaveFounding => "Not now",
+        Control::OtherName => "Another",
         Control::TurnStation(steps) => {
             if steps < 0 {
                 "<"
@@ -475,6 +480,7 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Watch(Viewing::Next) => "Next",
         Control::Watch(Viewing::Year) => "+1 year",
         Control::Watch(Viewing::TakeOver) => "Take over",
+        Control::Watch(Viewing::Together) => "Together",
         Control::Watch(Viewing::Along) => "Go along again",
         Control::Retire | Control::RetireNow => "Retire",
         Control::Replace => "New locomotive",
@@ -482,6 +488,14 @@ pub(super) fn label(control: Control) -> &'static str {
         Control::Copy => "Copy train",
         Control::CopyNow => "Buy",
         Control::KeepTrain => "Keep it",
+        // Its window has other words for some.
+        Control::Beside(_) => "Next",
+        Control::LookAgain(_) => "Kept view",
+        Control::KeepView(_) => "Keep this view",
+        Control::NewLook => "Look at it",
+        Control::NewTrains => "Your trains",
+        Control::NewName => "Name it",
+        Control::LeaveNew => "Close",
         Control::Name(_) => "Rename",
         Control::NameNow => "OK",
         Control::LeaveName => "Cancel",
@@ -547,6 +561,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Station(_)
         | Control::Train(_)
         | Control::Priority(_)
+        | Control::HeadFor(_)
         | Control::PickIndustry(_)
         | Control::Works(_)
         | Control::OwnWorks(_)
@@ -560,15 +575,23 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::Lasting
         | Control::Answer(_)
         | Control::AskDeal(_)
+        | Control::Trade { .. }
+        | Control::Issue(_)
+        | Control::OwnMoney(_)
+        | Control::OutsideMoney(_)
+        | Control::Emblem(_)
+        | Control::ShareCurve(_)
         | Control::MakeDeal
         | Control::AskRights(_) => "",
         Control::Bank(BankPage::Company) => "Firm",
         Control::Bank(BankPage::Exchange) => "Stock",
-        Control::Bank(_) | Control::TurnTo(_) => "",
+        Control::Bank(_) | Control::TurnTo(_) | Control::Plan(_) | Control::SeeNew(_) => "",
+        Control::Who(Who::Player) => "I play",
+        Control::Who(Who::Together) => "Together",
         Control::CloseBank => "Close",
         Control::Log => "Log",
         Control::Panels => "Hide",
-        Control::Menu(MenuDo::Show(MenuPage::Bot)) => "Let the bot play",
+        Control::Menu(MenuDo::Show(MenuPage::Bot)) => "Bot plays",
         Control::Menu(_) => "Menu",
         // The panel writes them itself.
         Control::LogTopic(_) | Control::LogRow(_) | Control::LogScroll(_) => "",
@@ -942,6 +965,10 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Take over",
             "Go on with this game yourself, from here. A game that is only shown stays as it is.",
         ),
+        Control::Watch(Viewing::Together) => (
+            "Together",
+            "Go on with this game, and the bot asks you before the large things.",
+        ),
         Control::Watch(Viewing::Along) => (
             "Go along again",
             "The view goes to what is built, as before you moved it.",
@@ -966,6 +993,19 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::RetireNow => (
             "Retire it",
             "It goes at once, with what it carries. Nothing is paid back.",
+        ),
+        Control::Beside(_) => ("Next", "The train, station or company beside this one."),
+        Control::LookAgain(_) => ("Kept view", "Go back to a view you kept."),
+        Control::KeepView(_) => ("Keep this view", "A figure goes back to it."),
+        Control::NewLook => ("Look at it", "See more of what is new."),
+        Control::NewName => ("Name it", "Give the train a name of your own."),
+        Control::NewTrains => (
+            "Your trains",
+            "The oldest first. Click one, then New locomotive.",
+        ),
+        Control::LeaveNew => (
+            "Close",
+            "The options say which such windows open by themselves.",
         ),
         Control::AllTrains => ("All trains", "Go back to the list."),
         Control::SortTrains(true) => (
@@ -1041,6 +1081,11 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::LogScroll(_) => ("Earlier or later", "The wheel does the same."),
         Control::LeaveDeal => ("Close", "Nothing is bought, sold or built."),
         Control::Priority(_) => ("Priority", "Click for the next one."),
+        // `RT3.lng` 907 says the first of it; what it costs is ours.
+        Control::HeadFor(_) => (
+            "Send it there now",
+            "Green is where it goes. Its goods lose worth, and those aboard then pay nothing.",
+        ),
         Control::Train(_) => (
             "Look at this train",
             "Go to it, and see its stops, what it carries and what it earned.",
@@ -1157,6 +1202,8 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "What waiting, spoiling, age and stops come to, in numbers.",
         ),
         Control::NewsRow(_) | Control::NewsStatus => ("Read this", "Nothing is changed by it."),
+        Control::Issue(by) if by < 0 => ("The issue before", "What the papers said earlier."),
+        Control::Issue(_) => ("The next issue", "What the papers said later."),
         Control::NewsScroll(_) => ("Read on", "More of this text. The wheel does it too."),
         Control::Cargo | Control::TakesOn => (
             "Adjust the cargo",
@@ -1262,6 +1309,63 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
         Control::CargoScroll(_) | Control::TableScroll(_) => {
             ("Read on", "More of this list. The wheel does it too.")
         }
+        Control::Who(who) => match who {
+            Who::Player => ("I play", "You do everything, and the bot is silent."),
+            Who::Together => (
+                "Together",
+                "The bot asks before the large things and does the small ones. You can build too.",
+            ),
+        },
+        Control::SeeNew(_) => ("See what is new", "Opens its window. The clock waits meanwhile."),
+        Control::Plan(what) => match what {
+            PlanDo::Deciding => (
+                "What the bot asks about",
+                "How much it asks you, and who decides what. The button Together leads there too.",
+            ),
+            PlanDo::About(_) => ("Ask me about this", "From the next question on."),
+            PlanDo::Decide(_, who) => match who {
+                Decides::Bot => ("The bot decides", "It does this without asking, and tells you."),
+                Decides::Ask => ("Ask me", "It proposes, and you choose."),
+                Decides::Me => ("I do this", "The bot does nothing here, and does not ask."),
+            },
+            PlanDo::Without => (
+                "Wait no longer",
+                "The clock runs, you decide, and the bot is there again on the first of next month.",
+            ),
+            PlanDo::Decided => ("Done", "Back to the map, or to what the bot asks. (Esc)"),
+            PlanDo::Scroll(_) => ("Read on", "More of what it does. The wheel does it too."),
+            PlanDo::Show(_) => ("Look at this one", "On the map, and why. A year is after fuel, upkeep and an industry's costs, before interest."),
+            PlanDo::Take => (
+                "Do it",
+                "The bot builds and buys it now, with your money. (Enter)",
+            ),
+            PlanDo::Change => (
+                "Change it",
+                "Another locomotive, other cars, one track or two: what it costs and earns follows.",
+            ),
+            PlanDo::Less(_) | PlanDo::More(_) => ("Another one", "The figures follow at once."),
+            PlanDo::None => (
+                "No to all of these",
+                "The bot leaves them alone and thinks on from there. (X)",
+            ),
+            PlanDo::Myself => (
+                "I do it myself",
+                "Gives you the tool for it with the towns set. The bot waits until Go on.",
+            ),
+            PlanDo::TakeAll => (
+                "Let it decide this month",
+                "The bot decides the rest of this month by itself.",
+            ),
+            PlanDo::GoOn => ("Go on", "The bot looks at the railway again and plays on. (J)"),
+            PlanDo::Did => (
+                "What the bot did by itself",
+                "Trains, water and the like. All of it stands in the log too.",
+            ),
+            PlanDo::Fold => (
+                "Look at the map first",
+                "Nothing is decided: the clock waits, and the bot too.",
+            ),
+        },
         Control::Bank(page) | Control::TurnTo(page) => match page {
             BankPage::Company => (
                 "Company detail",
@@ -1281,13 +1385,13 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Look at this company",
                 "What it has, owes and earns, and what became of it.",
             ),
-            BankPage::Others => (
-                "Shares of others",
-                "Every other company, what its shares cost and how many you have.",
-            ),
             BankPage::Stock(_) => (
                 "Shares of this company",
-                "Buy and sell them for yourself, with your own money.",
+                "What they stand for, and who has them.",
+            ),
+            BankPage::Country(_) => (
+                "How it stands with this country",
+                "What a year's loads give and take, and how many there are so far.",
             ),
             BankPage::Offer(..) => (
                 "An offer to merge",
@@ -1299,6 +1403,31 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             "Go back to the map. Nothing is bought or sold by it.",
         ),
         Control::BankScroll(_) => ("Read on", "More of these. The wheel does it too."),
+        Control::Found => (
+            "Found your company",
+            "Choose its money, its name and its emblem. Start takes what is proposed.",
+        ),
+        Control::OwnMoney(_) => (
+            "Your own money",
+            "What you put in yourself. The more it is, the more the investors offer.",
+        ),
+        Control::OutsideMoney(_) => (
+            "The investors' money",
+            "More cash for the company, and a smaller part of it for you.",
+        ),
+        Control::Emblem(_) => ("Its emblem", "Your company has it in every list."),
+        Control::OtherName => ("Another name", "Proposes one. You can also type your own."),
+        Control::FoundNow => ("Found it", "The game begins with this company. (Enter)"),
+        Control::LeaveFounding => ("Not now", "Nothing is founded: go back."),
+        Control::Trade { buys: true, .. } => (
+            "Buy shares",
+            "At once, with your own money: the price then rises. With Shift five times.",
+        ),
+        Control::Trade { buys: false, .. } => (
+            "Sell shares",
+            "At once, for yourself: the price then falls. With Shift five times.",
+        ),
+        Control::ShareCurve(_) => ("Its curve", "Shows it year by year, or no more."),
         Control::AskDeal(_) => (
             "Ask about this",
             "See what it costs and what it means. You are asked once more before it is done.",

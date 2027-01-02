@@ -2,8 +2,8 @@
 //! the answers of a choice, and the list where earlier news is read again. The clock
 //! waits while a sheet is open.
 //!
-//! Declared: they stand on the original's dialog frame, whose art is identified; the
-//! original has a newspaper of its own.
+//! They stand on the original's dialog frame; what the papers say, on its newspaper
+//! (`paper.rs`).
 
 use raster2d::Frame;
 
@@ -67,6 +67,8 @@ impl Chrome {
     /// Tells the chrome what the map said so far. What is new is shown, one after
     /// another; a message goes to the corner of the world.
     pub fn set_news(&mut self, news: News, now_ms: u64) {
+        // The bot has the map's questions in its plan.
+        let together = self.together && !self.without;
         let desk = &mut self.desk;
         if !desk.given || news.cards.len() < desk.seen {
             *desk = Desk {
@@ -77,6 +79,10 @@ impl Chrome {
         }
         desk.news = news;
         while let Some(card) = desk.news.cards.get(desk.seen) {
+            if together && card.kind == Kind::Choice {
+                desk.seen += 1;
+                continue;
+            }
             if card.kind != Kind::Message {
                 break;
             }
@@ -117,6 +123,7 @@ impl Chrome {
             self.cargo_desk_rect(),
             self.retire_rect(),
             self.name_rect(),
+            self.founding_rect(),
             self.rights_rect(),
             self.industry_rect(),
             self.take_rect(),
@@ -128,7 +135,12 @@ impl Chrome {
 
     /// Whether the clock waits: the original's does while something is shown.
     pub fn holds_the_clock(&self) -> bool {
-        self.desk.seen < self.desk.news.cards.len() || self.news_sheet().is_some()
+        self.desk.seen < self.desk.news.cards.len()
+            || self.news_sheet().is_some()
+            || self.novelty_rect().is_some()
+            || self.founding.is_some()
+            || self.plan_holds_the_clock()
+            || self.cargo.waits && self.ledger_rect().is_some()
     }
 
     /// Whether the status lines are to be read from the session.
@@ -176,7 +188,10 @@ impl Chrome {
 
     /// The sheet over the world.
     pub fn news_rect(&self) -> Option<Rect> {
-        self.news_sheet().map(|_| self.sheet(310.0))
+        self.news_sheet().map(|_| match self.is_a_paper() {
+            true => self.paper_rect(),
+            false => self.sheet(310.0),
+        })
     }
 
     /// The player's own deal has an answer among so many cards.
@@ -193,6 +208,26 @@ impl Chrome {
     /// Whether the player reads news again that was shown.
     pub(super) fn reads_news(&self) -> bool {
         self.desk.reads.is_some()
+    }
+
+    /// Whether nothing is to be told first: the open sheet is one that was shown before.
+    pub(super) fn reads_again(&self) -> bool {
+        self.desk.seen >= self.desk.news.cards.len()
+    }
+
+    /// The cards, and which of them is open, where nothing else is to be told after it.
+    pub(super) fn issues(&self) -> Option<(&[Card], usize)> {
+        let Some(Sheet::Card(now)) = self.news_sheet() else {
+            return None;
+        };
+        let cards = self.desk.news.cards.as_slice();
+        (self.desk.seen + 1 >= cards.len()).then_some((cards, now))
+    }
+
+    /// Opens a card that was told, and counts the open one as told.
+    pub(super) fn read_card(&mut self, nth: usize) {
+        self.desk.seen = self.desk.news.cards.len();
+        self.read_news(Some(Sheet::Card(nth)));
     }
 
     /// Opens the list, or a row of it.
@@ -215,6 +250,13 @@ impl Chrome {
     /// All that was said counts as shown.
     pub(super) fn pass_all_news(&mut self) {
         self.desk.seen = self.desk.news.cards.len();
+    }
+
+    /// A question that nobody answered yet is asked in a window again.
+    pub(super) fn ask_again(&mut self) {
+        if self.desk.news.asks {
+            self.desk.seen = self.desk.seen.min(self.desk.news.cards.len() - 1);
+        }
     }
 
     /// The open choice was answered.
@@ -293,6 +335,9 @@ impl Chrome {
         let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
             return Vec::new();
         };
+        if self.is_a_paper() {
+            return self.paper_buttons();
+        }
         let mut placed = self.answer_buttons(sheet);
         let page = self.news_page(sheet);
         if matches!(open, Sheet::List) {
@@ -315,8 +360,7 @@ impl Chrome {
             return placed;
         }
         let mut close = self.sheet_button(sheet, Control::CloseNews);
-        let back = !matches!(open, Sheet::List) && self.desk.seen >= self.desk.news.cards.len();
-        if back {
+        if !matches!(open, Sheet::List) && self.reads_again() {
             let mut list = self.sheet_button(sheet, Control::News);
             list.label = "All news".to_string();
             let aside = self.art(105.0);
@@ -330,6 +374,9 @@ impl Chrome {
 
     /// The page of the open sheet, how many of its lines or rows show and how many there are.
     pub(super) fn news_rows_of(&self, sheet: Rect) -> Option<(Rect, usize, usize)> {
+        if self.is_a_paper() {
+            return Some(self.paper_rows());
+        }
         let page = self.news_page(sheet);
         let (room, all) = match self.news_sheet()? {
             Sheet::List => (self.news_room(page).1, self.news_rows().len()),
@@ -414,12 +461,18 @@ impl Chrome {
         let Some(sheet) = self.news_rect() else {
             return Vec::new();
         };
+        if self.is_a_paper() {
+            return self.paper_words();
+        }
         let lines = self.news_lines(self.news_page(sheet).w);
         lines.into_iter().map(|line| line.words).collect()
     }
 
     /// How many of those lines are above the page, and how many show.
     pub fn news_part(&self) -> (usize, usize) {
+        if self.is_a_paper() {
+            return (self.desk.first, self.paper_rows().1);
+        }
         let line = self.skin.line(&self.board, Face::Body);
         let page = self.news_rect().map(|sheet| self.news_page(sheet));
         let room = page.map_or(0, |page| (page.h / line).max(1) as usize);
@@ -475,6 +528,9 @@ impl Chrome {
         let (Some(sheet), Some(open)) = (self.news_rect(), self.news_sheet()) else {
             return;
         };
+        if self.is_a_paper() {
+            return self.draw_paper(frame, state);
+        }
         self.draw_frame(frame, sheet);
         let page = self.news_page(sheet);
         let step = self.skin.line(&self.board, Face::Body);

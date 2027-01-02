@@ -38,6 +38,7 @@ use std::time::SystemTime;
 
 use client_core::Tool;
 use engine::level::Level;
+use engine::session::Sandbox;
 use engine::session::{Medal, Outcome, Session};
 use raster2d::{Frame, Rgb};
 use rt3_kit::profile::Profile;
@@ -46,20 +47,22 @@ use rt3ctl::boot_cmd::BootInputs;
 use rt3ctl::diary::{self, path_beside, Diary, Entry};
 use rt3ctl::player;
 use rt3ctl::session_cmd::{
-    map_computer_player_limit, run_as, seed_of, Action, Choice as Run, Opened, Progress, Refusal,
-    SessionCommand, SessionStore, WorkedOut,
+    map_computer_player_limit, map_start_years, run_as, seed_of, Action, Choice as Run, Choices,
+    Opened, Progress, Refusal, SessionCommand, SessionStore, StartYears, WorkedOut,
 };
 
 use crate::chrome::{Bar, Chrome, ChromeState, Rect, Roll};
 use crate::clock::SessionClock;
 use crate::drawing::{Remembered, Renderer};
 use crate::log::Log;
+use crate::options::{Kept, Options};
 use crate::originals::{self, Look, Original};
 use crate::skin::brass::{Way, START_PLATE};
 use crate::skin::{Board, Face, Skin};
 use crate::watch::{self, Watch};
 use crate::wins::{self, Wins};
 use crate::{edition, store, text, window, Poll, Projection, SessionHost};
+use rt3ctl::whose::{self, Played};
 
 pub mod campaign;
 
@@ -247,6 +250,8 @@ pub struct Setup {
     pub map: &'static str,
     pub level: Level,
     pub computer_players: u8,
+    /// The year it begins in, else the map's.
+    pub start_year: Option<u32>,
     pub seed: u64,
 }
 
@@ -325,6 +330,10 @@ pub struct Pair {
     note: PathBuf,
     /// The name the player gave it, for one that was kept under one.
     title: PathBuf,
+    /// The views the player kept in it.
+    views: PathBuf,
+    /// That the bot plays along in it, and what it has to know again.
+    beside: PathBuf,
     /// The checkpoint's name without its ending.
     pub name: String,
 }
@@ -336,6 +345,8 @@ impl Pair {
             log: dir.join(format!("{name}{LOG}")),
             note: dir.join(format!("{name}.note")),
             title: dir.join(format!("{name}.name")),
+            views: dir.join(format!("{name}.views")),
+            beside: dir.join(format!("{name}.together")),
             name: name.to_string(),
         }
     }
@@ -355,13 +366,62 @@ impl Pair {
         Some(title.trim().to_string()).filter(|title| !title.is_empty())
     }
 
+    /// The views that were kept in it, as [`SessionHost::views_text`] has them.
+    pub fn views(&self) -> String {
+        fs::read_to_string(&self.views).unwrap_or_default()
+    }
+
+    /// Keeps them. That they cannot be written is no failure of the game.
+    pub fn keep_views(&self, text: &str) {
+        let _ = fs::write(&self.views, text);
+    }
+
+    /// What the bot beside the player knew when the game was closed; `None` where they play
+    /// alone, and empty where it begins.
+    pub fn beside(&self) -> Option<String> {
+        fs::read_to_string(&self.beside).ok()
+    }
+
+    /// Keeps it, or with `None` that the player plays alone. That it cannot be written is no
+    /// failure of the game: the bot begins anew then.
+    pub fn keep_beside(&self, text: Option<&str>) {
+        let _ = match text {
+            Some(text) => fs::write(&self.beside, text),
+            None => fs::remove_file(&self.beside),
+        };
+    }
+
+    /// Who played it.
+    pub fn played(&self) -> Played {
+        whose::played(&self.checkpoint)
+    }
+
+    /// Writes down what the bot and the player beside it did, and says who gave the orders.
+    pub fn write_down(&self, lines: &[String], host: &SessionHost) {
+        if let Err(error) = whose::append(&self.checkpoint, lines) {
+            eprintln!("rt3play: the record of the game cannot be written: {error}");
+        }
+        self.tell_hands(host);
+    }
+
+    /// Says who gave the orders of the game, for its log.
+    pub fn tell_hands(&self, host: &SessionHost) {
+        host.tell_hands(whose::hands(&self.checkpoint));
+    }
+
     /// Takes a state away whose name was given to another.
     fn take_away(&self) {
         self.forget_its_sign();
         let save = self.checkpoint.with_extension("gms");
         let diary = path_beside(&self.checkpoint);
+        let record = whose::path_beside(&self.checkpoint);
+        let fell = crate::fell::path_beside(&self.checkpoint);
         let files = [
             &self.title,
+            &self.views,
+            &self.beside,
+            &record,
+            &fell,
             &self.note,
             &self.checkpoint,
             &self.log,
@@ -435,6 +495,7 @@ pub struct Game {
     pub about: Result<About, String>,
     /// The number of the bot's game, for one that it began.
     pub bot: Option<u64>,
+    pub played: Played,
     /// The name the player kept it under. Such a state stays as it is: going on from it makes a
     /// new game.
     pub state: Option<String>,
@@ -646,6 +707,7 @@ impl Shelf {
         all.into_iter()
             .map(|(_, state, pair)| Game {
                 state,
+                played: pair.played(),
                 about: pair.about(root, self.profile),
                 bot: (Diary::is_beside(&pair.checkpoint)
                     && Diary::of(&pair.checkpoint).is_of_the_bots_own())
@@ -679,8 +741,27 @@ impl Shelf {
 
     /// Makes a new game of a map of the installation: with costs, or a
     /// sandbox, where building is free.
+    ///
+    /// Without costs it is one with the map's goal, as every such game was before there were
+    /// sandboxes as the original has them ([`Shelf::create_a_sandbox`]).
     pub fn create(&self, root: &Path, map: &str, costs: bool) -> Result<Pair, String> {
-        self.create_with(root, map, costs, 0, Level::default(), SEED)
+        self.create_with(root, map, costs, SEED, Choices::default())
+    }
+
+    /// Makes a new sandbox as the original has it: no goal, no event of the map, and any year.
+    pub fn create_a_sandbox(
+        &self,
+        root: &Path,
+        map: &str,
+        start_year: Option<u32>,
+        chosen: Sandbox,
+    ) -> Result<Pair, String> {
+        let choices = Choices {
+            start_year,
+            sandbox: Some(chosen),
+            ..Choices::default()
+        };
+        self.create_with(root, map, false, SEED, choices)
     }
 
     fn create_with(
@@ -688,9 +769,8 @@ impl Shelf {
         root: &Path,
         map: &str,
         costs: bool,
-        computer_players: u8,
-        level: Level,
         seed: u64,
+        choices: Choices,
     ) -> Result<Pair, String> {
         self.make_the_folder()?;
         let pair = self.next_pair(map);
@@ -699,21 +779,14 @@ impl Shelf {
         // be compared, so the files it leaves tell.
         let map = map.to_string();
         // *Go West!* has fares of its own, and a sandbox no costs: neither has a level.
-        let action = match costs && map != SCENARIO {
-            true => Action::InitMapOn {
-                level,
-                map: map.clone(),
-                months: LONG,
-                seed,
-                computer_players,
-            },
-            false => Action::InitMap {
-                months: if map == SCENARIO { MONTHS } else { LONG },
-                map: map.clone(),
-                seed,
-                costs,
-                computer_players,
-            },
+        let level = choices.level.unwrap_or_default();
+        let level = (costs && map != SCENARIO).then_some(level);
+        let action = Action::InitMapChosen {
+            months: if map == SCENARIO { MONTHS } else { LONG },
+            map: map.clone(),
+            seed,
+            costs,
+            choices: Choices { level, ..choices },
         };
         let command = SessionCommand {
             checkpoint: pair.checkpoint.clone(),
@@ -748,6 +821,7 @@ impl Shelf {
             map,
             level,
             computer_players,
+            start_year,
             seed,
         } = setup;
         if map == SCENARIO {
@@ -755,7 +829,13 @@ impl Shelf {
                 "The bot does not play {map}: it has rules of its own."
             ));
         }
-        let pair = self.create_with(root, map, true, computer_players, level, seed)?;
+        let choices = Choices {
+            computer_players,
+            level: Some(level),
+            start_year,
+            ..Choices::default()
+        };
+        let pair = self.create_with(root, map, true, seed, choices)?;
         let (mut chrome, mut host) = prepare(
             pair.checkpoint.clone(),
             pair.log.clone(),
@@ -788,6 +868,11 @@ impl Shelf {
         }
         // What was half drawn is no order, and is let go of.
         host.cancel();
+        // Who was asked before is not any more: the bot decides alone.
+        chrome.play_together(false);
+        chrome.set_plan(None);
+        host.show_planned(Vec::new(), None);
+        pair.keep_beside(None);
         host.select_tool(Tool::Select);
         if let Err(why) = host.save() {
             return Err(refused(
@@ -796,8 +881,10 @@ impl Shelf {
                 host,
             ));
         }
-        if let Err(why) = pair.leave_the_campaign() {
-            return Err(refused(why, chrome, host));
+        if !campaign::counts_for_the_campaign(Played::Bot) {
+            if let Err(why) = pair.leave_the_campaign() {
+                return Err(refused(why, chrome, host));
+            }
         }
         chrome.close_all(&mut host);
         let written = Diary::of(&pair.checkpoint);
@@ -806,6 +893,7 @@ impl Shelf {
             host.hand_over(None);
             return Err(refused(why, chrome, host));
         }
+        pair.tell_hands(&host);
         Ok(Shown {
             chrome,
             host,
@@ -830,6 +918,7 @@ impl Shelf {
                 self.make_the_folder()?;
                 let map = host.session().world().map_name.clone();
                 let pair = self.next_pair(map.trim_end_matches(".gmp"));
+                let _ = whose::copy(&recording[0], &pair.checkpoint);
                 let store = SessionStore::branch(
                     recording.clone(),
                     [pair.checkpoint.clone(), pair.log.clone()],
@@ -842,6 +931,7 @@ impl Shelf {
             }
             (None, None) => return Err("There is no game to take over.".to_string()),
         };
+        pair.tell_hands(host);
         shown.chrome.set_watching(None);
         shown.chrome.forget_news();
         // The launcher opens a game without a note to see what it is.
@@ -1173,10 +1263,23 @@ pub enum Target {
     Offer(usize),
     /// The next level of difficulty for a new game with costs.
     Level,
+    /// Whether the bot sits beside the player of a new game with costs.
+    WithTheBot,
     FewerComputerPlayers,
     MoreComputerPlayers,
-    /// A new game where building is free.
+    /// A new game where building is free, as it is proposed.
     Sandbox,
+    /// Choose the year and the rules of one first, on a page of its own.
+    SandboxRules,
+    /// What is chosen there, and the game that begins with it.
+    AnyLocomotive,
+    Breakdowns,
+    NoGrowth,
+    BeginSandbox,
+    /// The year of a new game, five years earlier or later, or the one that is named.
+    Earlier,
+    Later,
+    Year(u32),
     /// A new game that the bot plays, to be watched.
     Bot,
     /// The number of that game, which is typed: a click empties it.
@@ -1232,6 +1335,11 @@ pub struct Placed {
 pub enum Choice {
     New {
         costs: bool,
+    },
+    /// A sandbox as the original has it.
+    Sandbox {
+        year: u32,
+        chosen: Sandbox,
     },
     /// A new game of the campaign's map that is chosen on its page.
     Campaign,
@@ -1399,6 +1507,11 @@ pub struct Launcher {
     computer_player_limit: u8,
     /// The level of difficulty of a new game with costs: *Normal* as the screen opens.
     level: Level,
+    /// The years the offered scenario can begin in, and the one that is chosen.
+    years: Option<StartYears>,
+    year: u32,
+    /// The year and the rules of a new sandbox, while their page is open.
+    sandbox: Option<(u32, Sandbox)>,
     /// The game Continue opens.
     chosen: Option<usize>,
     /// The number typed for the bot's next game; empty for a new one.
@@ -1436,6 +1549,8 @@ pub struct Launcher {
     pressed: Option<Option<Target>>,
     /// While the bar is pressed: how far under the top of its plate, or beside the plate.
     rolling: Option<Option<f64>>,
+    /// The bot is to sit beside the player of a new game.
+    with_the_bot: bool,
 }
 
 /// The games on a page of the list.
@@ -1455,6 +1570,29 @@ const ANOTHER: [i64; 4] = [514, 155, 64, 44];
 const SANDBOX: [i64; 4] = [222, 202, 134, 44];
 const BOT: [i64; 4] = [360, 202, 150, 44];
 const NUMBER: [i64; 4] = [514, 202, 64, 44];
+/// The same row where a sandbox has a year and rules to choose, which *Go West!* has not.
+const SANDBOX_ALONE: [i64; 4] = [222, 202, 106, 44];
+const SANDBOX_RULES: [i64; 4] = [331, 202, 62, 44];
+const BOT_BESIDE: [i64; 4] = [396, 202, 114, 44];
+/// The row of a scenario's year, one lower than these.
+const EARLIER: [i64; 4] = [222, 155, 60, 24];
+const YEAR: [i64; 4] = [286, 155, 120, 24];
+const LATER: [i64; 4] = [410, 155, 60, 24];
+/// Who plays a new game: beside the level, beside the year, or in a row of its own.
+const WHO_BY_LEVEL: [i64; 4] = [402, 155, 176, 24];
+const WHO_BY_YEAR: [i64; 4] = [474, 155, 104, 24];
+const LEVEL_BESIDE: [i64; 4] = [222, 155, 176, 24];
+/// The page of a new sandbox.
+const SANDBOX_EARLIER: [i64; 4] = [232, 182, 70, 26];
+const SANDBOX_YEAR: [i64; 4] = [306, 182, 188, 26];
+const SANDBOX_LATER: [i64; 4] = [498, 182, 70, 26];
+const USUAL_YEAR: [i64; 4] = [232, 214, 166, 26];
+const OWN_YEAR: [i64; 4] = [402, 214, 166, 26];
+const FIRST_BOX: i64 = 254;
+/// The three rules of a sandbox, in the original's sense.
+pub(crate) const ANY_LOCOMOTIVE: &str = "Locomotives from any time";
+pub(crate) const BREAKDOWNS: &str = "Trains break down and crash";
+pub(crate) const NO_GROWTH: &str = "No new buildings, no growing towns";
 /// The figures that the number of a game has at most.
 const FIGURES: usize = 6;
 const CONTINUE: [i64; 4] = [222, 249, 288, 44];
@@ -1518,10 +1656,10 @@ impl Launcher {
         let remembered = Remembered::beside(all.as_ref());
         launcher.renderer = search.renderer.or_else(|| remembered.renderer());
         launcher.all = all;
+        launcher.recall_who_plays();
         launcher.search = search;
         launcher.change(profile, boxes);
         launcher.offer_the_last();
-        launcher.reset_computer_players();
         // A save that was given is looked into at once.
         if launcher.search.save.is_some() && launcher.root.is_ok() {
             launcher.of_the_original = true;
@@ -1584,7 +1722,11 @@ impl Launcher {
             offer: 0,
             computer_players: 0,
             computer_player_limit: 0,
+            with_the_bot: false,
             level: Level::default(),
+            years: None,
+            year: 0,
+            sandbox: None,
             chosen: None,
             first: 0,
             originals: Vec::new(),
@@ -1606,9 +1748,26 @@ impl Launcher {
             pressed: None,
             rolling: None,
         };
+        launcher.recall_who_plays();
         launcher.reset_computer_players();
         launcher.list();
         launcher
+    }
+
+    /// Whether the bot sits beside the player of a new game, as they set it last.
+    fn recall_who_plays(&mut self) {
+        let kept = Kept::beside(self.all.as_ref());
+        self.with_the_bot = kept.options().with_the_bot;
+    }
+
+    /// Changes that, here and on the campaign's page alike, and keeps it beside the saves.
+    fn change_who_plays(&mut self) {
+        self.with_the_bot = !self.with_the_bot;
+        let mut kept = Kept::beside(self.all.as_ref());
+        kept.keep(Options {
+            with_the_bot: self.with_the_bot,
+            ..kept.options()
+        });
     }
 
     /// A new game is offered of the scenario that was played last.
@@ -1620,6 +1779,7 @@ impl Launcher {
             offers().position(|one| one.map == played)
         });
         self.offer = at.unwrap_or(0);
+        self.reset_computer_players();
     }
 
     /// Optional players are chosen for the current map and installation.
@@ -1631,6 +1791,22 @@ impl Launcher {
             .and(self.root.as_deref().ok())
             .and_then(|root| map_computer_player_limit(root, OFFERS[self.offer].map).ok())
             .unwrap_or_default();
+        let root = self.shelf.as_ref().and(self.root.as_deref().ok());
+        let years = root.and_then(|root| map_start_years(root, OFFERS[self.offer].map).ok());
+        self.year = years.map_or(0, |years| years.proposed);
+        self.years = years;
+    }
+
+    /// The years of a new game with costs, where its map leaves a choice.
+    fn open_years(&self) -> Option<StartYears> {
+        self.years
+            .filter(|years| self.has_level() && years.least < years.most)
+    }
+
+    /// The year that was chosen, where it is not the one the map proposes.
+    fn chosen_year(&self) -> Option<u32> {
+        let years = self.open_years()?;
+        (self.year != years.proposed).then_some(self.year)
     }
 
     /// Reads the games again. The newest that can be opened is chosen, else
@@ -1724,13 +1900,58 @@ impl Launcher {
         OFFERS[self.offer].map != SCENARIO
     }
 
+    /// Whether the bot can play the map that is proposed.
+    fn bot_can(&self) -> bool {
+        let map = self
+            .stage()
+            .map_or(OFFERS[self.offer].map, |stage| stage.map);
+        !matches!(map, SCENARIO | BY_ORDERS)
+    }
+
+    /// Whether a new game begins with the bot beside the player.
+    pub fn with_the_bot(&self) -> bool {
+        self.with_the_bot && self.bot_can()
+    }
+
+    /// Where it is said who plays, and in how few words.
+    fn who_plays(&self) -> ([i64; 4], String) {
+        let with = self.with_the_bot();
+        let [_, y, _, h] = YEAR;
+        if self.has_level() && self.computer_player_limit == 0 {
+            let words = match (self.bot_can(), with) {
+                (false, _) => "The bot cannot play it",
+                (true, true) => "Play with the bot: yes",
+                (true, false) => "Play with the bot: no",
+            };
+            return (WHO_BY_LEVEL, words.to_string());
+        }
+        if self.open_years().is_some() {
+            let words = match (self.bot_can(), with) {
+                (false, _) => "No bot here",
+                (true, true) => "With bot: yes",
+                (true, false) => "With bot: no",
+            };
+            let [who_x, _, who_w, _] = WHO_BY_YEAR;
+            return ([who_x, y + h + 3, who_w, h], words.to_string());
+        }
+        let words = match (self.bot_can(), with) {
+            (false, _) => "You play alone: the bot cannot play this map",
+            (true, true) => "Play with the bot: yes",
+            (true, false) => "Play with the bot: no",
+        };
+        let rows = i64::from(self.has_level());
+        let [x, y, w, h] = LEVEL_ALONE;
+        ([x, y + rows * (h + 3), w, h], words.to_string())
+    }
+
     /// Leave room above New for the level and the optional seats, below the campaign.
     fn setup_offset(&self) -> i64 {
-        if self.has_level() {
-            LEVEL[3] + 3
-        } else {
-            0
-        }
+        let rows = i64::from(self.has_level()) + i64::from(self.open_years().is_some());
+        // Who plays has a row of its own where neither has room beside it.
+        let beside = self.has_level() && self.computer_player_limit == 0;
+        let own = !beside && self.open_years().is_none();
+        let rows = rows + i64::from(own);
+        rows * (LEVEL[3] + 3)
     }
 
     fn saved_panel(&self) -> [i64; 4] {
@@ -1766,6 +1987,9 @@ impl Launcher {
         if self.choosing {
             return self.targets_of_the_offers();
         }
+        if let Some((_, chosen)) = self.sandbox {
+            return self.targets_of_a_sandbox(chosen);
+        }
         let ready = self.root.is_ok() && self.shelf.is_some();
         let placed = |target, rect, label: &str, detail: String, enabled| Placed {
             target,
@@ -1793,7 +2017,10 @@ impl Launcher {
                 Target::New,
                 setup(NEW),
                 &format!("Play {}", offer.map),
-                offer.words(self.profile),
+                match self.with_the_bot() {
+                    true => "The bot sits beside you and proposes".to_string(),
+                    false => offer.words(self.profile),
+                },
                 ready,
             ),
             placed(
@@ -1805,19 +2032,28 @@ impl Launcher {
             ),
             placed(
                 Target::Sandbox,
-                setup(SANDBOX),
+                setup(if self.has_level() {
+                    SANDBOX_ALONE
+                } else {
+                    SANDBOX
+                }),
                 "Play sandbox",
-                "Building is free".to_string(),
+                match self.has_level() {
+                    true => "free building",
+                    false => "Building is free",
+                }
+                .to_string(),
                 ready,
             ),
             placed(
                 Target::Bot,
-                setup(BOT),
+                setup(if self.has_level() { BOT_BESIDE } else { BOT }),
                 "Watch the bot",
                 match offer.map {
                     // Its one train and its own fares are not what the bot knows.
-                    SCENARIO | BY_ORDERS => "in another scenario".to_string(),
-                    _ => "the bot plays it".to_string(),
+                    SCENARIO => "in another scenario".to_string(),
+                    BY_ORDERS => "another map".to_string(),
+                    _ => "plays it".to_string(),
                 },
                 ready && !matches!(offer.map, SCENARIO | BY_ORDERS),
             ),
@@ -1866,12 +2102,20 @@ impl Launcher {
         }
         if self.has_level() {
             let rect = match self.computer_player_limit {
-                0 => LEVEL_ALONE,
+                0 => LEVEL_BESIDE,
                 _ => LEVEL,
             };
             let label = format!("Level: {}", self.level.name());
             targets.push(placed(Target::Level, rect, &label, String::new(), ready));
         }
+        let (rect, words) = self.who_plays();
+        targets.push(placed(
+            Target::WithTheBot,
+            rect,
+            &words,
+            String::new(),
+            ready && self.bot_can(),
+        ));
         if self.computer_player_limit > 0 {
             targets.extend([
                 placed(
@@ -1887,6 +2131,32 @@ impl Launcher {
                     "More",
                     String::new(),
                     self.computer_players < self.computer_player_limit,
+                ),
+            ]);
+        }
+        if self.has_level() {
+            let rules = "rules".to_string();
+            let rect = setup(SANDBOX_RULES);
+            targets.push(placed(Target::SandboxRules, rect, "Year", rules, ready));
+        }
+        if let Some(years) = self.open_years() {
+            let of = |[x, y, w, h]: [i64; 4]| [x, y + h + 3, w, h];
+            let (earlier, later) = (of(EARLIER), of(LATER));
+            let none = String::new;
+            targets.extend([
+                placed(
+                    Target::Earlier,
+                    earlier,
+                    "Earlier",
+                    none(),
+                    self.year > years.least,
+                ),
+                placed(
+                    Target::Later,
+                    later,
+                    "Later",
+                    none(),
+                    self.year < years.most,
                 ),
             ]);
         }
@@ -1932,18 +2202,23 @@ impl Launcher {
             let game = &self.games[index];
             let (label, detail) = match &game.about {
                 Ok(about) => (
-                    match game.bot {
-                        _ if game.state.is_some() => {
-                            let title = game.state.as_deref().unwrap_or_default();
-                            format!("\"{title}\", {}, {}", about.scenario, about.date)
-                        }
-                        Some(number) => {
-                            format!("{}, bot {number}, {}", about.scenario, about.date)
-                        }
-                        None if game.pair.is_of_the_campaign() => {
-                            format!("{}, campaign, {}", about.scenario, about.date)
-                        }
-                        None => format!("{}, {}", about.scenario, about.date),
+                    {
+                        let title = game.state.as_ref().map(|title| format!("\"{title}\""));
+                        let campaign = title.is_none() && game.pair.is_of_the_campaign();
+                        let whose = match (game.bot, game.played) {
+                            (Some(number), _) => Some(format!("bot {number}")),
+                            (None, Played::Together) => Some("together".to_string()),
+                            (None, Played::Bot) => Some("partly the bot's".to_string()),
+                            (None, Played::Alone) => None,
+                        };
+                        let parts = [
+                            title,
+                            Some(about.scenario.clone()),
+                            campaign.then(|| "campaign".to_string()),
+                            whose,
+                            Some(about.date.clone()),
+                        ];
+                        parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
                     },
                     about.outcome.clone(),
                 ),
@@ -2019,6 +2294,62 @@ impl Launcher {
         targets
     }
 
+    /// The year and the rules of the sandbox whose page is open.
+    pub fn sandbox(&self) -> Option<(u32, Sandbox)> {
+        self.sandbox
+    }
+
+    fn targets_of_a_sandbox(&self, chosen: Sandbox) -> Vec<Placed> {
+        let year = self.sandbox.map_or(0, |(year, _)| year);
+        let placed = |target, rect, label: &str, detail: &str, enabled| Placed {
+            target,
+            rect: self.place(rect),
+            label: label.to_string(),
+            detail: detail.to_string(),
+            enabled,
+        };
+        let StartYears {
+            least,
+            most,
+            proposed,
+        } = StartYears::SANDBOX;
+        let [x, _, w, _] = PAGE_OF_A_SAVE;
+        let mut targets = vec![
+            placed(
+                Target::Earlier,
+                SANDBOX_EARLIER,
+                "Earlier",
+                "",
+                year > least,
+            ),
+            placed(Target::Later, SANDBOX_LATER, "Later", "", year < most),
+        ];
+        let named = |target, rect, year: u32, words: &str| {
+            placed(target, rect, &format!("{year}: {words}"), "", true)
+        };
+        let usual = Target::Year(proposed);
+        targets.push(named(usual, USUAL_YEAR, proposed, "as usual"));
+        if let Some(own) = self.years.map(|years| years.proposed) {
+            if own != proposed {
+                targets.push(named(Target::Year(own), OWN_YEAR, own, "the map's"));
+            }
+        }
+        let boxes = [
+            (Target::AnyLocomotive, ANY_LOCOMOTIVE, chosen.any_locomotive),
+            (Target::Breakdowns, BREAKDOWNS, chosen.breakdowns),
+            (Target::NoGrowth, NO_GROWTH, chosen.no_growth),
+        ];
+        for (nth, (target, words, set)) in boxes.into_iter().enumerate() {
+            let rect = [x + MARGIN, FIRST_BOX + nth as i64 * 26, w - 2 * MARGIN, 26];
+            let state = if set { "yes" } else { "no" };
+            targets.push(placed(target, rect, words, state, true));
+        }
+        targets.push(placed(Target::BeginSandbox, BEGIN, "Start", "", true));
+        targets.push(placed(Target::Back, BACK, "Back", "", true));
+        targets.push(placed(Target::Quit, QUIT, "Quit", "", true));
+        targets
+    }
+
     /// The recorded games that were found, while their page is open.
     pub fn wins(&self) -> Option<&Wins> {
         self.wins.as_ref()
@@ -2074,6 +2405,7 @@ impl Launcher {
             return Bar::new(Roll::Games, &self.board, place, wins.rows());
         }
         let other = self.page.is_some() || self.campaign.is_some() || self.choosing;
+        let other = other || self.sandbox.is_some();
         if other || self.opening.is_some() {
             return None;
         }
@@ -2247,9 +2579,47 @@ impl Launcher {
                 let next = (self.level.number() as usize + 1) % count;
                 self.level = Level::ALL[next];
             }
+            Target::WithTheBot => self.change_who_plays(),
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
-            Target::Sandbox => self.opening = Some(Choice::New { costs: false }),
+            // *Go West!* keeps the kind it was released with, its goal included.
+            Target::Sandbox if !self.has_level() => {
+                self.opening = Some(Choice::New { costs: false });
+            }
+            Target::Sandbox => {
+                let (year, chosen) = (StartYears::SANDBOX.proposed, Sandbox::default());
+                self.opening = Some(Choice::Sandbox { year, chosen });
+            }
+            Target::SandboxRules => {
+                self.sandbox = Some((StartYears::SANDBOX.proposed, Sandbox::default()));
+            }
+            Target::BeginSandbox => {
+                let begins = |(year, chosen)| Choice::Sandbox { year, chosen };
+                self.opening = self.sandbox.map(begins);
+            }
+            Target::AnyLocomotive | Target::Breakdowns | Target::NoGrowth => {
+                if let Some((_, chosen)) = &mut self.sandbox {
+                    let one = match target {
+                        Target::AnyLocomotive => &mut chosen.any_locomotive,
+                        Target::Breakdowns => &mut chosen.breakdowns,
+                        _ => &mut chosen.no_growth,
+                    };
+                    *one = !*one;
+                }
+            }
+            Target::Earlier | Target::Later => {
+                let later = target == Target::Later;
+                match (&mut self.sandbox, self.years) {
+                    (Some((year, _)), _) => *year = StartYears::SANDBOX.step(*year, later),
+                    (None, Some(years)) => self.year = years.step(self.year, later),
+                    _ => {}
+                }
+            }
+            Target::Year(named) => {
+                if let Some((year, _)) = &mut self.sandbox {
+                    *year = named;
+                }
+            }
             Target::Bot => {
                 let seed = self.number.parse().unwrap_or_else(|_| any_seed());
                 self.opening = Some(Choice::Bot { seed });
@@ -2288,6 +2658,7 @@ impl Launcher {
             }
             Target::Back if self.page.is_none() => {
                 (self.wins, self.campaign, self.choosing) = (None, None, false);
+                self.sandbox = None;
             }
             Target::Back => (self.page, self.wanted) = (None, None),
             Target::Newer | Target::Older => {
@@ -2418,7 +2789,7 @@ impl Launcher {
             Err(failure) => {
                 if matches!(
                     choice,
-                    Choice::New { .. } | Choice::Campaign | Choice::Begin
+                    Choice::New { .. } | Choice::Sandbox { .. } | Choice::Campaign | Choice::Begin
                 ) {
                     self.list();
                 }
@@ -2495,6 +2866,7 @@ impl Launcher {
             map: OFFERS[self.offer].map,
             level: self.level,
             computer_players: self.computer_players,
+            start_year: self.chosen_year(),
             seed,
         };
         shelf.let_the_bot_play(&self.root.clone()?, setup, Rc::clone(&self.skin), play)
@@ -2535,24 +2907,42 @@ impl Launcher {
             return Ok(Started { chrome, host, pair });
         }
         let pair = match choice {
-            Choice::New { costs } => self
-                .shelf
-                .as_ref()
-                .ok_or("There is no folder for saved games.")?
-                .create_with(
-                    &root,
-                    OFFERS[self.offer].map,
-                    costs,
-                    if costs { self.computer_players } else { 0 },
-                    self.level,
-                    SEED,
-                )?,
+            Choice::New { costs } => {
+                let choices = Choices {
+                    computer_players: if costs { self.computer_players } else { 0 },
+                    level: Some(self.level),
+                    start_year: self.chosen_year().filter(|_| costs),
+                    ..Choices::default()
+                };
+                let map = OFFERS[self.offer].map;
+                let shelf = self.shelf.as_ref();
+                let shelf = shelf.ok_or("There is no folder for saved games.")?;
+                let pair = shelf.create_with(&root, map, costs, SEED, choices)?;
+                if costs && self.with_the_bot() {
+                    // The window finds the bot there from the first day.
+                    pair.keep_beside(Some(""));
+                }
+                pair
+            }
+            Choice::Sandbox { year, chosen } => {
+                let map = OFFERS[self.offer].map;
+                let shelf = self.shelf.as_ref();
+                let shelf = shelf.ok_or("There is no folder for saved games.")?;
+                shelf.create_a_sandbox(&root, map, Some(year), chosen)?
+            }
             Choice::Campaign => {
                 let stage = self.stage().ok_or("There is no such map.")?;
                 let shelf = self.shelf.as_ref();
                 let shelf = shelf.ok_or("There is no folder for saved games.")?;
-                let pair = shelf.create_with(&root, stage.map, true, 0, self.level, SEED)?;
+                let choices = Choices {
+                    level: Some(self.level),
+                    ..Choices::default()
+                };
+                let pair = shelf.create_with(&root, stage.map, true, SEED, choices)?;
                 pair.sign_for_the_campaign()?;
+                if self.with_the_bot() {
+                    pair.keep_beside(Some(""));
+                }
                 pair
             }
             Choice::Continue(index) => self
@@ -2645,14 +3035,22 @@ impl Launcher {
                 pair,
                 about: Ok(about),
                 bot,
+                played,
                 ..
             }) => (
                 format!(
                     "{}This game has {} order{} and is kept as {}. Continue opens it paused, as it \
                      was saved. A new game never replaces it.",
-                    bot.map_or(String::new(), |number| {
-                        format!("The bot began it, as its game {number}. ")
-                    }),
+                    match (bot, played) {
+                        (Some(number), _) => {
+                            format!("The bot began it, as its game {number}. ")
+                        }
+                        (None, Played::Bot) => "The bot played a part of it. ".to_string(),
+                        (None, Played::Together) => {
+                            "You played it together with the bot. ".to_string()
+                        }
+                        (None, Played::Alone) => String::new(),
+                    },
                     about.orders,
                     if about.orders == 1 { "" } else { "s" },
                     pair.name
@@ -2692,6 +3090,17 @@ impl Launcher {
         if self.choosing {
             self.draw_offers(&mut frame);
             return frame;
+        }
+        if let Some((year, chosen)) = self.sandbox {
+            self.draw_sandbox(&mut frame, year, chosen);
+            return frame;
+        }
+        if self.open_years().is_some() {
+            let [x, y, w, h] = YEAR;
+            let line = self.place([x, y + h + 3, w, h]);
+            self.felt(&mut frame, line);
+            let words = format!("Begins in {}", self.year);
+            self.centred(&mut frame, Face::Body, &words, line, NOTE);
         }
         if self.computer_player_limit > 0 {
             let line = self.place(COMPUTER_PLAYERS);
@@ -2764,6 +3173,80 @@ impl Launcher {
                 _ => self.draw_button(frame, &placed),
             }
         }
+    }
+
+    /// The year and the rules of a new sandbox, and what a sandbox is.
+    fn draw_sandbox(&self, frame: &mut Frame, year: u32, chosen: Sandbox) {
+        let [x, y, w, _] = PAGE_OF_A_SAVE;
+        self.felt(frame, self.place(PAGE_OF_A_SAVE));
+        let title = self.place([x + MARGIN, y + 8, w - 2 * MARGIN, 34]);
+        let map = format!("{} sandbox", OFFERS[self.offer].map);
+        self.centred(frame, Face::Large, &map, title, NOTE);
+        let words = format!("Begins in {year}");
+        self.centred(frame, Face::Body, &words, self.place(SANDBOX_YEAR), NOTE);
+        for placed in self.targets_of_a_sandbox(chosen) {
+            match placed.target {
+                Target::AnyLocomotive | Target::Breakdowns | Target::NoGrowth => {
+                    self.draw_box(frame, &placed);
+                }
+                _ => self.draw_button(frame, &placed),
+            }
+        }
+        let mut line = self.place([x + MARGIN, FIRST_BOX + 3 * 26 + 12, w - 2 * MARGIN, 0]);
+        line.h = self.skin.line(&self.board, Face::Body);
+        for (words, ink) in [
+            (
+                "Building is free, and your company is there from the first day.",
+                INK,
+            ),
+            (
+                "The map asks for nothing and tells nothing: there is no medal to win, and \
+                 nothing to lose.",
+                NOTE,
+            ),
+            (
+                "The three rules can be changed in the game: Esc, Options.",
+                INK,
+            ),
+        ] {
+            for text in self.wrap(words, line.w) {
+                self.left(frame, Face::Body, &text, line, ink);
+                line.y += line.h;
+            }
+            line.y += line.h / 3;
+        }
+    }
+
+    /// A box to tick, with its words beside it.
+    fn draw_box(&self, frame: &mut Frame, placed: &Placed) {
+        let r = placed.rect;
+        let size = (r.h * 3 / 5) | 1;
+        let tick = Rect {
+            y: r.y + (r.h - size) / 2,
+            w: size,
+            h: size,
+            ..r
+        };
+        fill(frame, tick, FELT_DARK);
+        let over = self.hover == Some(placed.target);
+        edge(frame, tick, if over { NOTE } else { BRASS });
+        if placed.detail == "yes" {
+            let in_ = (size / 4).max(2);
+            let inner = Rect {
+                x: tick.x + in_,
+                y: tick.y + in_,
+                w: size - 2 * in_,
+                h: size - 2 * in_,
+            };
+            fill(frame, inner, BRASS);
+        }
+        let words = Rect {
+            x: r.x + size * 3 / 2,
+            w: r.w - size * 3 / 2,
+            ..r
+        };
+        let ink = if over { NOTE } else { INK };
+        self.left(frame, Face::Body, &placed.label, words, ink);
     }
 
     /// The recorded games, what is to be known of the chosen one, and their buttons.
@@ -2880,9 +3363,6 @@ impl Launcher {
             let left = look.left.join("; ");
             words.push((format!("Nor of this save: {left}."), NOTE));
         }
-        if let Some(lost) = originals::no_longer_famous(&look.famous) {
-            words.push((lost, NOTE));
-        }
         if look.other_locomotive {
             words.push((
                 "A locomotive that an event put on sale in 1.05 is another one in 1.06, as in \
@@ -2913,6 +3393,9 @@ impl Launcher {
                 format!("The campaign: {map}")
             }
             Choice::New { costs: false } => format!("A new {} sandbox", OFFERS[self.offer].map),
+            Choice::Sandbox { year, .. } => {
+                format!("A new {} sandbox, {year}", OFFERS[self.offer].map)
+            }
             Choice::Bot { seed } => format!("{}, game {seed} of the bot", OFFERS[self.offer].map),
             Choice::Continue(index) | Choice::Watch(index) => match self.games.get(index) {
                 Some(Game {
@@ -2954,7 +3437,9 @@ impl Launcher {
                 "Its towns and their trade are being prepared."
             }
             Choice::New { .. } => "Its map is being read.",
-            Choice::Campaign => "Its towns and their trade are being prepared.",
+            Choice::Campaign | Choice::Sandbox { .. } => {
+                "Its towns and their trade are being prepared."
+            }
             Choice::Bot { .. } => "Its towns and their trade are being prepared.",
             Choice::Edition(_) => "Its game and its saves are looked for.",
             Choice::Continue(_) => "It is played again up to where you saved it.",

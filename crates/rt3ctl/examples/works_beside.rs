@@ -14,7 +14,16 @@ use engine::session::{Session, StationSize};
 use engine::track::distance;
 use rt3ctl::session_cmd::new_map_session;
 
-type Moved = BTreeMap<(String, String), [f64; 2]>;
+type Moved = BTreeMap<(usize, String), [f64; 2]>;
+
+/// What was hauled since.
+fn since(before: &Moved, all: &Moved) -> Moved {
+    let new = all.iter().map(|(key, loads)| {
+        let then = before.get(key).copied().unwrap_or_default();
+        (key.clone(), [loads[0] - then[0], loads[1] - then[1]])
+    });
+    new.collect()
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,21 +32,18 @@ fn main() {
     for map in &args[1..] {
         let start = new_map_session(&root, map, 1_200, seed, true).expect("a start");
         let mut year = start.date().expect("a date").year;
-        let (mut moved, mut trip) = (Moved::new(), 0);
+        let (mut all, mut before) = (Moved::new(), Moved::new());
         let mut look = |s: &Session, _: &rt3ctl::diary::Diary| {
-            for one in s.trip_receipts().iter().filter(|one| one.trip > trip) {
-                for line in &one.cargo {
-                    for (at, side) in [(&one.from, 0), (&one.to, 1)] {
-                        let key = (at.clone(), line.cargo.clone());
-                        moved.entry(key).or_default()[side] += line.loads;
-                    }
+            for station in s.built_stations() {
+                for (cargo, loads) in s.hauls(station.id) {
+                    all.insert((station.id, cargo), loads);
                 }
             }
-            trip = s.trip_receipts().last().map_or(trip, |one| one.trip);
             let now = s.date().expect("a date").year;
             if now != year {
                 year = now;
-                tell(map, s, &std::mem::take(&mut moved));
+                tell(map, s, &since(&before, &all));
+                before = all.clone();
             }
             true
         };
@@ -62,7 +68,7 @@ fn tell(map: &str, s: &Session, moved: &Moved) {
             }
             near = true;
             let of = |cargo: &String, side: usize| {
-                let key = (station.label.clone(), cargo.clone());
+                let key = (station.id, cargo.clone());
                 moved.get(&key).map_or(0.0, |both| both[side])
             };
             out += one

@@ -74,6 +74,10 @@ pub(crate) const WITHOUT_A_LEVEL: f64 = 1.37;
 const COMFORT: [f32; 4] = [0.9, 1.0, 1.1, 1.2];
 /// What passengers pay on a train with a dining car, of what they would without.
 const DINING: f64 = 1.2;
+/// What they pay to board a famous train, of what they would another (`0x004679b6`).
+const FAMOUS: f64 = 1.2;
+/// What each car keeps of its worth as its train is sent to another stop (`0x0041b9e0`).
+const SENT_ELSEWHERE: f32 = 0.91;
 /// Where somebody goes who goes to no town: a farm or a mine.
 pub const COUNTRY: &str = "the country";
 /// The version of the rules of passengers, mail and troops a new game is started with
@@ -327,6 +331,8 @@ pub struct Wanted {
     pub upgrades: bool,
     /// The map's cargo is made once, before the game ([`FIRST_LOADS_VERSION`]).
     pub first_loads: bool,
+    /// Begins in another year than the map proposes.
+    pub year: Option<u32>,
 }
 
 impl Opening {
@@ -399,6 +405,10 @@ impl Opening {
         seed: u64,
         wanted: Wanted,
     ) -> Result<Opening, WorldError> {
+        let loaded = match wanted.year {
+            Some(year) => loaded.begun_in(year),
+            None => loaded,
+        };
         let freight = loaded
             .open_for_builders(
                 seed,
@@ -535,6 +545,9 @@ struct Car {
     value: f32,
     /// The part of the value that is left.
     kept: f32,
+    /// What goods were worth where they were loaded. A view, not in the digest: it follows from
+    /// the loading, and is asked for where the train is sent to another stop.
+    cost: f32,
 }
 
 /// Loads of one cargo and the dollars that go with them.
@@ -648,6 +661,8 @@ pub struct Aboard {
     /// The place of the town it last stopped in, in a game where towns' sizes change.
     town: Option<usize>,
     paid: BTreeMap<usize, (f64, f64)>,
+    /// Its train is famous. It follows from the train, and is not in its words here.
+    pub famous: bool,
     /// How the leg goes, in a game that judges speeds.
     gait: Option<Gait>,
 }
@@ -719,6 +734,9 @@ pub struct Carriage {
     /// What left each station and came to it, by the month, the game's first as the thirteenth:
     /// twelve were before it. A view, not in the digest.
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
+    /// The loads of each cargo that left a station and that came to it since the beginning, by the
+    /// station and the cargo. A view, in no digest.
+    hauls: BTreeMap<(usize, usize), [f64; 2]>,
     /// How fast the company hauls, in a game that judges it.
     speeds: Option<Speeds>,
     /// The version of the freight's own rules, from the start on.
@@ -740,6 +758,9 @@ pub(crate) struct Counts {
     takings: BTreeMap<i32, BTreeMap<usize, (f64, f64)>>,
     miles: BTreeMap<i32, [f64; 2]>,
     traffic: BTreeMap<usize, BTreeMap<u32, Traffic>>,
+    /// The loads of each cargo that left a station and that came to it since the beginning, by the
+    /// station and the cargo. A view, in no digest.
+    hauls: BTreeMap<(usize, usize), [f64; 2]>,
     abroad: Hauls,
     speeds: Option<Speeds>,
 }
@@ -765,6 +786,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
+            hauls: BTreeMap::new(),
             abroad: None,
             speeds: None,
             version: 1,
@@ -802,6 +824,7 @@ impl Carriage {
             takings: BTreeMap::new(),
             miles: BTreeMap::new(),
             traffic: BTreeMap::new(),
+            hauls: BTreeMap::new(),
             abroad: self.abroad.as_ref().map(|abroad| Abroad {
                 map: Arc::clone(&abroad.map),
                 stations: BTreeMap::new(),
@@ -892,6 +915,7 @@ impl Carriage {
         std::mem::swap(&mut self.counts, &mut other.loads);
         std::mem::swap(&mut self.takings, &mut other.takings);
         std::mem::swap(&mut self.traffic, &mut other.traffic);
+        std::mem::swap(&mut self.hauls, &mut other.hauls);
         std::mem::swap(&mut self.miles, &mut other.miles);
         std::mem::swap(&mut self.speeds, &mut other.speeds);
         if let Some(abroad) = &mut self.abroad {
@@ -1262,6 +1286,15 @@ impl Carriage {
         lately.fold(Traffic::default(), |sum, (_, one)| sum.and(*one))
     }
 
+    /// The loads of each cargo that left a station and that came to it with the company's trains
+    /// since the game began. What left counts when it is paid, at the end of its way.
+    pub fn hauls(&self, station: usize) -> Vec<(String, [f64; 2])> {
+        let all = self.hauls.range((station, 0)..=(station, usize::MAX));
+        let names = &self.opening.freight.map().cargo;
+        all.map(|((_, cargo), loads)| (names[*cargo].name.clone(), *loads))
+            .collect()
+    }
+
     fn month_of(&self, tick: u64) -> u32 {
         (tick / u64::from(self.ticks_per_month.max(1))) as u32 + 12
     }
@@ -1498,6 +1531,7 @@ impl Carriage {
             return;
         }
         let terms = self.terms(from, to, year);
+        let fame = if self.aboard.famous { FAMOUS } else { 1.0 };
         let looks = self.opening.looks.get(leg.locomotive);
         let looks = looks.map_or(1.0, |looks| COMFORT[*looks.min(&3) as usize]);
         let wants = |choice: &CargoChoice| {
@@ -1532,6 +1566,7 @@ impl Carriage {
                 return;
             }
             let comfort = if kind == 0 { looks } else { 1.0 };
+            let terms = if kind == 0 { terms * fame } else { terms };
             let (value, boarded) = freight.board((from, to), kind, 1.0 - car.loads, comfort);
             if boarded.is_empty() {
                 return;
@@ -1564,6 +1599,7 @@ impl Carriage {
                 loads: 0.0,
                 value: 0.0,
                 kept: 1.0,
+                cost: 0.0,
             };
             fill(&mut freight, &mut car);
             aboard.push(car);
@@ -1618,6 +1654,8 @@ impl Carriage {
                 let months = self.traffic.entry(station).or_default();
                 let sum = months.entry(month).or_default();
                 *sum = sum.and(Traffic { out, into });
+                let hauls = self.hauls.entry((station, car.cargo)).or_default();
+                *hauls = [hauls[0] + out[0], hauls[1] + into[0]];
                 months.retain(|one, _| one + 12 > month);
             }
             self.counts[car.cargo].year += car.loads;
@@ -1702,6 +1740,7 @@ impl Carriage {
                 loads: car.loads,
                 value: car.value,
                 kept: car.kept,
+                cost: car.cost,
             })
         });
         Aboard {
@@ -1754,6 +1793,21 @@ impl Carriage {
         aboard.cars.iter().map(car).sum()
     }
 
+    /// The train is sent to another stop than the one it was loaded for (`0x004abca0`). Goods
+    /// are priced anew for it, as the difference alone, without the terms of the game. They
+    /// bring nothing where they came from, and passengers, mail and troops bring nothing
+    /// anywhere, not even at the stop they boarded for.
+    pub(crate) fn send_elsewhere(&self, tick: u64, aboard: &mut Aboard, to: usize) {
+        let freight = self.freight(tick);
+        let back = aboard.origin == Some(to);
+        for car in aboard.cars.iter_mut().filter(|car| car.loads > 0.0) {
+            let goods = !back && freight.express_kind(car.cargo).is_none();
+            let price = goods.then(|| freight.stop_price(to, car.cargo)).flatten();
+            car.value = price.map_or(0.0, |price| price as f32 * car.loads - car.cost);
+            car.kept *= SENT_ELSEWHERE;
+        }
+    }
+
     /// What a car would bring now: passengers a fifth more with a dining car (`0x0041bf90`).
     fn pays_now(&self, car: &Car, extras: Extras) -> f64 {
         let pays = f64::from(car.value * car.kept);
@@ -1779,6 +1833,22 @@ impl Carriage {
     /// The loads a train carries.
     pub fn loads_of(&self, aboard: &Aboard) -> f64 {
         aboard.cars.iter().map(|car| f64::from(car.loads)).sum()
+    }
+
+    /// Whether a train has a car of passengers, mail or troops.
+    pub(crate) fn has_an_express_car(&self, aboard: &Aboard) -> bool {
+        let cargo = &self.opening.freight.map().cargo;
+        let mut cars = aboard.cars.iter().filter(|car| car.loads > 0.0);
+        cars.any(|car| cargo[car.cargo].express)
+    }
+
+    /// The town nearest to a place, in a game that has them.
+    pub(crate) fn nearest_town(&self, at: [f64; 2]) -> Option<String> {
+        self.freight.get().nearest_town(at)
+    }
+
+    pub(crate) fn has_slow_date(&self) -> bool {
+        self.freight.get().has_slow_date()
     }
 
     /// As [`Carriage::aboard`], of any train's goods.
@@ -2090,6 +2160,7 @@ fn fill_car(freight: &mut Freight, car: &mut Car, from: usize, to: usize, terms:
         value(price as f32, taken, terms, freight.pays_losses())
     });
     car.take_on(taken.loads, value);
+    car.cost += taken.worth;
 }
 
 impl Car {
@@ -2172,6 +2243,7 @@ mod tests {
                 loads: 0.5,
                 value: 5_000.0,
                 kept: 1.0,
+                cost: 0.0,
             };
             let goods = Taken {
                 loads: 0.5,

@@ -247,6 +247,348 @@ fn the_train_of_a_save_of_9801_runs() {
     );
 }
 
+/// A train that the player stopped stays, and one that has broken down stands for the time it has
+/// left, or is gone: what the original has at `+0xd8`, `+0xe8` and `+0xec` of a train, written
+/// into copies of a save. A game begun before that goes on as if none of it were there.
+#[test]
+fn what_holds_a_train_of_a_save_holds_it_here() {
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let plain = fs::read(&path).expect("the save");
+    let record = &rt3_kit::rail::trains(&plain).expect("trains").records[0].data;
+    let at = plain
+        .windows(record.len())
+        .position(|bytes| bytes == record.as_slice())
+        .expect("the train");
+    let with = |tag: &str, priority: i32, doing: Option<(i32, f32)>| {
+        let mut bytes = plain.clone();
+        bytes[at + 0xd8..at + 0xdc].copy_from_slice(&priority.to_le_bytes());
+        if let Some((doing, minutes)) = doing {
+            bytes[at + 0xe8..at + 0xec].copy_from_slice(&doing.to_le_bytes());
+            bytes[at + 0xec..at + 0xf0].copy_from_slice(&minutes.to_le_bytes());
+            // One that has run out has no speed, in the three saves at hand with one.
+            if doing != 17 {
+                bytes[at + 0xcc..at + 0xd0].copy_from_slice(&0_f32.to_le_bytes());
+            }
+        }
+        let pair = Pair::new(&format!("held-{tag}"), VANILLA);
+        let save = pair.dir.join("held.gms");
+        fs::write(&save, bytes).expect("a copy");
+        let begun = pair.begin(&save);
+        let said = String::from_utf8_lossy(&begun.stderr).into_owned();
+        assert!(begun.status.success(), "{tag}: {said}");
+        pair
+    };
+    let moves = |session: &mut engine::session::Session, ticks: u64| {
+        let mut far = 0.0;
+        for _ in 0..ticks {
+            session.step();
+            far += session.trains().iter().map(|one| one.moved).sum::<f64>();
+        }
+        far
+    };
+    use engine::session::Priority;
+    let plain = with("plain", 2, None);
+    assert!(moves(&mut plain.open(), 60) > 0.0);
+    let stopped = with("stopped", 0, None);
+    let mut session = stopped.open();
+    assert_eq!(session.trains()[0].priority, Some(Priority::Stopped));
+    assert_eq!(moves(&mut session, 60), 0.0);
+    for (number, priority) in [(1, Priority::Low), (3, Priority::High)] {
+        let session = with(priority.word(), number, None).open();
+        assert_eq!(session.trains()[0].priority, Some(priority));
+    }
+
+    // Three days and a half to stand, of 1,440 minutes each.
+    let broken = with("broken", 2, Some((11, 5_040.0)));
+    let mut session = broken.open();
+    let trouble = |session: &engine::session::Session| {
+        let trains = session.trains();
+        trains[0].haul.expect("what it pulls").trouble
+    };
+    let begun = trouble(&session).expect("it is broken down");
+    assert_eq!(
+        (begun.crash, begun.runs_out, begun.stands),
+        (false, 0.0, 5_040.0)
+    );
+    assert_eq!(moves(&mut session, 1), 0.0);
+    let mut ticks = 1;
+    while trouble(&session).is_some() {
+        assert!(ticks < 60, "it stands on");
+        assert_eq!(moves(&mut session, 1), 0.0);
+        ticks += 1;
+    }
+    assert!(moves(&mut session, 60) > 0.0, "and goes on");
+    // Running out: it stands for its time after that.
+    let runs_out = with("runs-out", 2, Some((17, 900.0)));
+    let begun = trouble(&runs_out.open()).expect("trouble");
+    assert_eq!((begun.runs_out, begun.stands), (900.0, 23_040.0));
+    let mut crashed = with("crashed", 2, Some((12, 900.0))).open();
+    assert_eq!(crashed.trains().len(), 1);
+    crashed.step_ticks(10);
+    assert!(crashed.trains().is_empty(), "a crashed train is gone");
+
+    // The first eleven versions of an import took none of it.
+    let first = plain.checkpoint()["state_sha256"].clone();
+    for pair in [stopped, runs_out] {
+        let mut kept = pair.checkpoint();
+        assert_ne!(kept["state_sha256"], first);
+        assert_eq!(kept["boot"]["save_state"], 12);
+        kept["boot"]["save_state"] = json!(11);
+        kept["state_sha256"] = first.clone();
+        let text = serde_json::to_string_pretty(&kept).expect("JSON") + "\n";
+        fs::write(&pair.files()[0], text).expect("written");
+        assert_eq!(pair.run(&["resume", "--json"])["state_sha256"], first);
+    }
+}
+
+/// A train that comes to its stop faster than its company's record allows gets a name, and its
+/// passengers pay a fifth more from then on (#764): in a save of *Britain* of 1854 with 32
+/// trains, whose record is set low or high in a copy. The two games are one until then.
+#[test]
+fn a_record_makes_a_train_famous_and_its_passengers_pay_more() {
+    use engine::session::{Session, SessionOrder};
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    let path = runs.join("first-line/b5-1854.gms");
+    if !path.is_file() || !installed(VANILLA) {
+        eprintln!("first-line/b5-1854.gms is not there; skipping");
+        return;
+    }
+    let plain = fs::read(&path).expect("the save");
+    let save = rt3_kit::save::from_bytes_or_why(&plain).expect("a save");
+    let place = |record: &[u8]| {
+        let mut found = plain.windows(record.len());
+        found.position(|bytes| bytes == record).expect("it")
+    };
+    let standing = rt3_kit::standing::read(&plain).expect("its railways");
+    let player = standing.player.expect("a company");
+    let mut companies = save.companies.records.iter();
+    let own = companies.find(|one| one.data[..4] == player.to_le_bytes());
+    let company = place(&own.expect("its record").data);
+    let begin = |tag: &str, bytes: &[u8]| {
+        let pair = Pair::new(&format!("fame-{tag}"), VANILLA);
+        let copy = pair.dir.join("fame.gms");
+        fs::write(&copy, bytes).expect("a copy");
+        assert!(pair.begin(&copy).status.success());
+        pair.open()
+    };
+    let with = |tag: &str, record: f32| {
+        let mut bytes = plain.clone();
+        bytes[company + 0x347..company + 0x34b].copy_from_slice(&record.to_le_bytes());
+        begin(tag, &bytes)
+    };
+    let famous = |session: &Session| session.trains().iter().filter(|one| one.famous).count();
+    let known = standing.trains.iter().filter(|one| one.owner == player);
+    let known = known.filter(|one| one.famous.is_some()).count();
+    let (mut low, mut high) = (with("low", 12.0), with("high", 90.0));
+    assert_eq!(low.speed_record(), Some(12.0));
+    assert_eq!([famous(&low), famous(&high)], [known; 2]);
+    let mut ticks = 0;
+    while low.fames().is_empty() {
+        assert!(ticks < 200, "no record in all that time");
+        assert_eq!(low.player().revenue, high.player().revenue);
+        low.step();
+        high.step();
+        ticks += 1;
+    }
+    let fame = low.fames()[0].clone();
+    let train = fame.train;
+    assert!(fame.speed > 17.0, "{fame:?}");
+    let words = ["Bullet", "Zephyr", "Rocket", "Cannonball", "Flyer"];
+    let last = fame.name.rsplit(' ').next().expect("a word");
+    assert!(words.contains(&last), "{}", fame.name);
+    assert_eq!(low.train_name(train), Some(fame.name.as_str()));
+    assert!(high.fames().is_empty() && high.speed_record() == Some(90.0));
+    assert_eq!(famous(&high), known);
+    // Those who board such a train pay a fifth more, on the same day and way. The first record
+    // may be of a train that goes on with mail or freight, so any will do.
+    let passengers = |session: &Session, train: usize| {
+        let aboard = session.aboard_train(train).into_iter();
+        let mut found = aboard.filter(|line| line.cargo == "Passengers");
+        found.next().map(|line| (line.loads, line.dollars))
+    };
+    let mut more = None;
+    for _ in 0..500 {
+        more = low.fames().iter().find_map(|fame| {
+            let one = passengers(&low, fame.train)?;
+            let other = passengers(&high, fame.train)?;
+            (one.0 == other.0).then_some(one.1 / other.1)
+        });
+        if more.is_some() {
+            break;
+        }
+        low.step();
+        high.step();
+    }
+    let more = more.expect("somebody boards");
+    assert!((more - 1.2).abs() < 1e-3, "{more}");
+    // The player may name it anew.
+    let name = "Night Mail".to_string();
+    low.apply(SessionOrder::NameTrain { train, name })
+        .expect("a name");
+    assert_eq!(low.train_name(train), Some("Night Mail"));
+
+    // One that is famous in the save is so here, by its name there.
+    let one = standing.trains.iter().position(|one| one.owner == player);
+    let one = place(&save.trains.records[one.expect("a train")].data);
+    let mut bytes = plain.clone();
+    bytes[one + 0x1a1] = 1;
+    bytes[one + 0x69..one + 0x75].copy_from_slice(b"Bath Flyer|\0");
+    let session = begin("named", &bytes);
+    let first = session.trains()[0].id;
+    assert!(session.trains()[0].famous);
+    assert_eq!(session.train_name(first), Some("Bath Flyer"));
+}
+
+/// A train that is sent to another of its stops turns where it is, and what it has aboard loses
+/// by it (#764). The numbers are the original's own, from saves before and after a click on the
+/// arrow (`docs/evidence/send-a-train-v1.md`): of the clothing, 0.98344 is kept, then 0.89493 and
+/// 0.81438, and it is worth $12,457.5, nothing where it came from, and $8,256 to Gloucester again.
+#[test]
+fn a_train_sent_to_another_stop_turns_and_its_load_loses() {
+    use engine::session::{HeadRefusal, Refusal, SessionOrder};
+    let Some(path) = original("rt3c-bi-line-105.gms").filter(|_| installed(VANILLA)) else {
+        return;
+    };
+    let pair = Pair::new("head-for", VANILLA);
+    assert!(pair.begin(&path).status.success());
+    let mut session = pair.open();
+    let train = session.trains()[0].id;
+    let worth = |session: &engine::session::Session| {
+        let aboard = session.aboard_train(train);
+        assert_eq!((aboard.len(), aboard[0].cargo.as_str()), (1, "Clothing"));
+        aboard[0].dollars
+    };
+    let head = |session: &mut engine::session::Session, stop: usize| {
+        session.apply(SessionOrder::HeadFor { train, stop })
+    };
+    let refused = |why: HeadRefusal| Err(Refusal::Head(why));
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 2.0, "{a} and not {b}");
+    // It is on its way from Bath to Gloucester.
+    assert_eq!(session.bound_for(train), Some(1));
+    near(worth(&session), 12_457.5 * 0.983_44);
+    assert_eq!(head(&mut session, 1), refused(HeadRefusal::BoundForIt));
+    let unknown = HeadRefusal::UnknownStop { stop: 2, count: 2 };
+    assert_eq!(head(&mut session, 2), refused(unknown));
+    let before = session.trains()[0].drawn.expect("a trip").movement.clone();
+    assert!(before.speed > 0.0);
+
+    head(&mut session, 0).expect("back to Bath");
+    assert_eq!(session.bound_for(train), Some(0));
+    near(worth(&session), 0.0);
+    let now = session.trains()[0].drawn.expect("a trip").movement.clone();
+    let place = |movement: &engine::movement::Movement| movement.position().1;
+    assert_eq!(place(&now), place(&before));
+    assert_eq!(now.speed, before.speed, "it keeps its speed");
+    head(&mut session, 1).expect("and on to Gloucester");
+    near(worth(&session), 8_256.0 * 0.814_38);
+
+    // Back again it brings nothing, and is on its rounds as before.
+    head(&mut session, 0).expect("back to Bath");
+    let revenue = session.player().revenue;
+    let mut ticks = 0;
+    while session.bound_for(train) == Some(0) {
+        session.step();
+        ticks += 1;
+        assert!(ticks < 60, "it does not come to Bath");
+    }
+    assert_eq!(session.player().revenue, revenue);
+    let stands = session.trains()[0].trip.expect("a trip").dwelling();
+    assert!(stands);
+    assert_eq!(head(&mut session, 0), refused(HeadRefusal::StandsThere));
+    while session.player().revenue == revenue {
+        session.step();
+        ticks += 1;
+        assert!(ticks < 600, "it brings nothing in all that time");
+    }
+}
+
+/// Who is dismissed goes on without a company, and the report says so, with what is open to
+/// them (#764): in a save of *Crossing the Alps* of 1880, whose map lets them found another, and
+/// in one of *Britain* of 1854, whose map does not. Who sees the report alone has enough to go
+/// on by: the numbers in it are taken by the order that it names.
+#[test]
+fn the_report_says_that_there_is_no_company_and_what_is_open() {
+    let runs = named("RT3_RIVALS_RUNS")
+        .unwrap_or_else(|| repository().join(".cache/research/original-rivals-2026-12-25/saves"));
+    for (name, lost) in [("p4-1880", "December 1880"), ("b5-1854", "December 1854")] {
+        let path = runs.join(format!("first-line/{name}.gms"));
+        if !path.is_file() || !installed(VANILLA) {
+            eprintln!("first-line/{name}.gms is not there; skipping");
+            continue;
+        }
+        let pair = Pair::new(&format!("without-{name}"), VANILLA);
+        let save = path.canonicalize().expect("the save");
+        let save = save.to_str().expect("UTF-8");
+        // As `openings.rs` has them, where the original dismissed the player in the same year.
+        let begun = [
+            "init",
+            "--save",
+            save,
+            "--import-state",
+            "--months",
+            "24",
+            "--seed",
+            "7",
+        ];
+        assert!(pair.output(&begun).status.success());
+        let mut report = pair.run(&["resume", "--json"]);
+        assert!(report["without_a_company"].is_null(), "it has one");
+        for _ in 0..24 {
+            if !report["company_lost"].is_null() {
+                break;
+            }
+            report = pair.run(&["step", "--ticks", "30"]);
+        }
+        assert_eq!(report["company_lost"], lost);
+        // The scenario is open: nothing but the company is lost.
+        assert_eq!(report["outcome"], "pending");
+        let without = &report["without_a_company"];
+        assert_eq!(without["since"], lost);
+        assert_eq!(without["how"], "dismissed by the shareholders");
+        assert_eq!(without["wait"], "the scenario is judged on");
+        assert_eq!(without["deal_in_shares"], true);
+        let chairs = without["chairs"].as_array().expect("a list");
+        let rivals = report["rivals"].as_array().map_or(0, |all| {
+            // One that was wound up before the save has no chair to ask for.
+            let goes_on =
+                |one: &&Value| one["wound_up"].is_null() && one["inactive_at_import"] != true;
+            all.iter().filter(goes_on).count()
+        });
+        assert_eq!(chairs.len(), rivals);
+        for chair in chairs {
+            let [shares, needed] = ["shares", "needed_to_ask"].map(|name| chair[name].as_i64());
+            assert_eq!(needed.unwrap(), (shares.unwrap() + 9) / 10);
+            // Nobody has a tenth of one for nothing.
+            assert!(chair["not_now"].as_str().unwrap().contains("FewShares"));
+        }
+        // An order for a company is refused by name.
+        let refused = pair.output(&["order", "--order", r#"{"issue-bond":{}}"#]);
+        let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+        assert!(
+            !refused.status.success() && said.contains("NoCompany"),
+            "{said}"
+        );
+        let found = &without["found"];
+        if name == "b5-1854" {
+            assert_eq!(found, "the map lets nobody found a second company");
+            continue;
+        }
+        let order = json!({found["order"].as_str().unwrap(): {
+            "own": found["own"]["most"],
+            "outside": found["outside_for_the_most"]["most"],
+            "name": "Second Try",
+            "emblem": 1,
+        }});
+        let report = pair.run(&["order", "--order", &order.to_string()]);
+        assert!(report["without_a_company"].is_null() && report["company_lost"].is_null());
+        assert!(report["cash"].as_f64().is_none_or(|cash| cash > 0.0));
+        assert_eq!(pair.open().company_name(), Some("Second Try"));
+    }
+}
+
 /// One kept game of each kind goes on to the state it came to when it was made.
 #[test]
 fn kept_games_from_saves_go_on_as_they_were() {

@@ -143,6 +143,7 @@ impl SessionHost {
             ..TrainLook::default()
         };
         look.name = session.train_name(train.id).map(str::to_string);
+        look.famous = train.famous;
         look.priority = train.priority;
         look.age = train.haul.map(|haul| (look.year - haul.bought).max(0));
         let cars = session.cars_aboard(train.id).into_iter();

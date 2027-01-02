@@ -62,6 +62,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `cities_connected` | how many towns are joined | the goal pane, *n of m towns joined* | shown |  |
 | `clone` | tries several bonds one after another on a copy of the game before a company is bought | the window quotes the next bond alone; a bond cannot be undone | partly |  |
 | `company_lost` | that the company is lost | the news | shown |  |
+| `company_lost_on` | the day it was lost, for the line that says how a play ended | the news | shown |  |
 | `cools_for` | how long no new offer can be made | the bank pane | shown |  |
 | `date` | the date | the clock | shown |  |
 | `deals_in_others` | whether shares of others are dealt in | the bank pane | shown |  |
@@ -82,6 +83,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `industries_to_build` | the works on sale to build | the list of works to build | shown |  |
 | `industry` | one of them | its card | shown | the same |
 | `industry_cost` | what new works cost | the list of works to build | shown |  |
+| `hauls` | what each of its stations sent and got of each cargo, for the record of a game alone | decides nothing | no sight |  |
 | `industry_profit` | for the yearly record alone | decides nothing | no sight |  |
 | `industry_rules` | whether the map forbids owning or building works | the pane of works says so | shown |  |
 | `is_express` | for the yearly record alone | decides nothing | no sight |  |
@@ -132,6 +134,7 @@ Since 2026-12-31 (#761) it goes by the names of the session's own methods too, w
 | `speed` | for the yearly record; the goal pane for a medal | the goal pane | shown |  |
 | `standing` | how each condition of a medal stands; that of the loss is read by `scripted` alone | the goal pane is made by the same code | shown |  |
 | `standing_of` | the points with countries and the losses that a map's events name (#754), for the goal in words; the player does not decide by them | the goal pane shows the points, and the briefing the losses | shown |  |
+| `state_digest` | beside a person (`player/together.rs`): whether its own copy still is the game that is played | nobody needs it: it tells nothing of the map and decides nothing | no sight |  |
 | `station_places` | which of its stations hang together | the map | shown |  |
 | `station_price` | what a station of a size costs | the pane that builds them | shown | the preview gives the cost |
 | `station_reach` | how many houses a station at a place would reach | the preview of a station counts them | shown | the preview shows the reach and the buildings in it |
@@ -174,12 +177,14 @@ house is gone, whether the draft of the line goes through, and what both cost
 stops if one did, and a test holds the date. It keeps the copy only where the line is laid, and
 then the game holds the same orders as if they had been given there.
 
+**Beside a person** ([together-v1.md](together-v1.md)) the bot does each step of its month on a copy before it proposes it, and what it proposes beside that too. No day passes there either, so nobody learns what comes: what a line costs and what its stations would show, a person finds out by building it and taking it back on the same day. **What a person cannot take back is not told:** how the vote on an offer for another company would end is left out, and a question that the map asks because of a step is shown only after the step was taken.
+
 ## Functions that are handed the whole game
 
 | Function | What for |
 | --- | --- |
 | `first_train` | the first idea of a train; see `sensible` |
-| `goal_to_play` | the goal pane is made by the same function; where a map asks for points with countries (#754), this one has the loads that raise them, which the pane's own list of countries has too |
+| `goal_to_play` | the goal pane is made by the same function; where a map asks for points with countries (#754, *Alternate USA*), this one has the loads that raise them for all countries at once, those that hold for some years alone among them. A click on a country in the pane opens its page, which tells them all with their years (`crates/rt3play/src/host/countries.rs`). In v0.12.0 there is no such page: there the pane has the points, and the loads of one country at a time, and what is said of it here was too much (#778) |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
 | `look` | its own trains: the locomotive and the stops of each, to know them again; for its memory |
 | `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |

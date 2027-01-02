@@ -61,6 +61,8 @@ pub(super) struct CargoDesk {
     place: usize,
     /// Whether the ledger is open, at which page, and how that is sorted.
     pub(super) ledger: bool,
+    /// It opened by itself, and the clock waits until it is read.
+    pub(super) waits: bool,
     pub(super) page: LedgerPage,
     /// The company whose page it is, `None` for the player's.
     pub(super) of: Option<u32>,

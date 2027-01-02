@@ -15,8 +15,9 @@ use crate::host::SessionHost;
 use crate::Poll;
 
 /// Open an objective scenario over the first of its towns at the play zoom,
-/// so that the town, its shore and a site to build on are in view (V1), and
-/// another session at the map's centre.
+/// so that the town, its shore and a site to build on are in view (V1), a
+/// sandbox over the town nearest to the map's centre, and another session at
+/// that centre.
 pub fn opening_view(session: &Session) -> ViewState {
     let town = goal::goal(session).and_then(|goal| {
         let name = goal.pair.first()?;
@@ -30,6 +31,14 @@ pub fn opening_view(session: &Session) -> ViewState {
         grid.cols as f64 * TERRAIN_CELL_UNITS / 2.0,
         grid.rows as f64 * TERRAIN_CELL_UNITS / 2.0,
     ];
+    if session.sandbox().is_some() {
+        let far = |at: [f64; 2]| engine::track::distance(at, centre);
+        let places = session.places().iter();
+        let town = places.min_by(|a, b| far(a.at).total_cmp(&far(b.at)));
+        if let Some(town) = town {
+            return ViewState::new(town.at, 1);
+        }
+    }
     let mut view = ViewState::new(centre, 1);
     view.zoom(-1, centre);
     view
@@ -91,7 +100,9 @@ pub fn poll(
     chrome.tick(poll.t_ms);
     let in_menu = |control: &Control| matches!(control, Control::Menu(_));
     let by_menu = routed.clicks.iter().any(in_menu);
-    if (clock.paused(), clock.speed()) != was.0 && !by_menu {
+    // While the bot asks the clock stands, whatever its lamps say.
+    let asks = chrome.plan().is_some();
+    if (clock.paused(), clock.speed()) != was.0 && !by_menu && !asks {
         let words = if clock.paused() {
             "Paused"
         } else {
@@ -116,14 +127,20 @@ pub fn poll(
     if waits {
         due = 0;
     }
+    if chrome.plays_together() {
+        // The bot looks at each month on its first day.
+        due = due.min(host.left_of_the_month());
+        // Also where a newspaper lay over that day: no day goes by before it has looked.
+        if chrome.bot_has_to_look(host.session().month()) {
+            due = 0;
+        }
+    }
     if due > 0 {
         host.advance(due);
     }
     chrome.set_news(host.news(chrome.wants_status()), poll.t_ms);
-    for words in [host.new_engines(), host.new_mishaps()]
-        .into_iter()
-        .flatten()
-    {
+    chrome.tell_new(host.new_things(), poll.t_ms);
+    if let Some(words) = host.new_mishaps() {
         chrome.announce_news(&words, poll.t_ms);
     }
     // Trains are drawn between the last tick and the one before it, as far as
@@ -162,6 +179,7 @@ pub(crate) fn tell(
     host.read_overlook(chrome.overlooked());
     let (page, deal) = chrome.wants_bank();
     host.read_bank(page, deal);
+    host.read_founding(chrome.wants_founding());
     chrome.set_railway(host.railway(), host.inspected());
     let mut state = host.chrome_state(clock.paused());
     state.speed = clock.speed();

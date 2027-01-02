@@ -22,6 +22,8 @@ pub enum Viewing {
     Year,
     /// Goes on with the game oneself.
     TakeOver,
+    /// The same, with the bot beside one.
+    Together,
     /// Gives the view back, so that it goes along with what is built.
     Along,
 }
@@ -67,7 +69,7 @@ fn symbol(viewing: Viewing, paused: bool) -> Vec<[[f64; 2]; 4]> {
         Viewing::Pause => vec![bar(-0.4, 0.28), bar(0.12, 0.28)],
         Viewing::Next => vec![points(-0.5, 1.0), bar(0.3, 0.2)],
         Viewing::Year => vec![points(-0.9, 1.0), points(-0.1, 1.0), bar(0.7, 0.2)],
-        Viewing::TakeOver | Viewing::Along => Vec::new(),
+        Viewing::TakeOver | Viewing::Together | Viewing::Along => Vec::new(),
     }
 }
 
@@ -150,7 +152,7 @@ impl Chrome {
     /// Where words stand over the world, from its own corner: names in the world give way there.
     pub fn captions(&self) -> Vec<[i64; 4]> {
         let v = self.viewport;
-        let all = [self.banner_rect(), self.watch_rect()];
+        let all = [self.banner_rect(), self.watch_rect(), self.plan_rect()];
         let all = all.into_iter().flatten().chain(self.corner_rects());
         all.map(|r| [r.x - v.x, r.y - v.y, r.w, r.h]).collect()
     }
