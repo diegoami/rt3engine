@@ -41,7 +41,7 @@ mod works;
 
 pub use books::{Books, YEARS_KEPT};
 pub use cells::spoils_in_a_year;
-pub use change::{Changed, Plan, Wider, TOWNS_VERSION};
+pub use change::{Changed, Plan, Wider, TOWNS_NAMED_VERSION, TOWNS_VERSION};
 pub use draws::{OpeningDraws, OPENING_NUMBERS, OPENING_VERSION};
 pub use express::{keeps, post_cells, Draw, Party, Waiting, INNS, KINDS, PATIENCE};
 pub use ground::{Ground, Land, CELL_SIDE, DIRECTIONS};

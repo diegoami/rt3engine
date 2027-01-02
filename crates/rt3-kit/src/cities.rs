@@ -36,6 +36,18 @@ impl CityRecord {
         self.data.get(LABEL_OFFSET..LABEL_OFFSET + LABEL_BYTES)
     }
 
+    /// The name as the map has it, one byte to a letter.
+    pub fn label(&self) -> Option<String> {
+        let used = self.label_bytes()?.split(|byte| *byte == 0).next()?;
+        Some(used.iter().map(|byte| char::from(*byte)).collect())
+    }
+
+    /// The same as it was read till #780: a letter beyond ASCII was lost.
+    pub fn label_without_letters(&self) -> Option<String> {
+        let used = self.label_bytes()?.split(|byte| *byte == 0).next()?;
+        Some(String::from_utf8_lossy(used).into_owned())
+    }
+
     /// What the record says about the town or region as a place to build in
     /// (`docs/evidence/freight-model-v1.md`). The record is the game's object
     /// as it stands, so the offsets are the executable's.

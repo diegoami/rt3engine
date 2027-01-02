@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use engine::carriage::Opening;
 use engine::freight::{
     growth, settle, sizes, Changed, Class, Draw, Freight, FreightMap, Ground, Grower, Land, Model,
-    Placed, Plan, Recipe, Settlement, Town, Trait, Wider, Year, TOWNS_VERSION,
+    Placed, Plan, Recipe, Settlement, Town, Trait, Wider, Year, TOWNS_NAMED_VERSION, TOWNS_VERSION,
 };
 use engine::industry::{IndustryRefusal, IndustryRules, IndustryType};
 use engine::prices::{LocomotivePrice, Prices};
@@ -551,7 +551,12 @@ fn a_game_takes_the_step_at_its_start_alone_and_with_a_plan() {
     let opening = || opening_of(smithies(40), plan(0.0, 5));
     let plain = before(opening());
     assert!(!plain.towns_change());
-    assert!(plain.clone().with_towns_of(TOWNS_VERSION + 1).is_none());
+    // The next after the one that only names towns otherwise.
+    assert!(plain.clone().with_towns_of(TOWNS_NAMED_VERSION).is_some());
+    assert!(plain
+        .clone()
+        .with_towns_of(TOWNS_NAMED_VERSION + 1)
+        .is_none());
     let mut late = plain.clone();
     late.step_ticks(1);
     assert!(late.with_towns_of(TOWNS_VERSION).is_none());

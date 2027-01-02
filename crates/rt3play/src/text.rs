@@ -5,11 +5,25 @@
 
 use raster2d::{Frame, Rgb};
 
+/// A letter without its accent: the dots have no room for one.
+fn plain(letter: char) -> char {
+    match letter {
+        '\u{c0}'..='\u{c5}' | '\u{e0}'..='\u{e5}' => 'A',
+        '\u{c7}' | '\u{e7}' => 'C',
+        '\u{c8}'..='\u{cb}' | '\u{e8}'..='\u{eb}' => 'E',
+        '\u{cc}'..='\u{cf}' | '\u{ec}'..='\u{ef}' => 'I',
+        '\u{d1}' | '\u{f1}' => 'N',
+        '\u{d2}'..='\u{d6}' | '\u{d8}' | '\u{f2}'..='\u{f6}' | '\u{f8}' => 'O',
+        '\u{d9}'..='\u{dc}' | '\u{f9}'..='\u{fc}' => 'U',
+        other => other,
+    }
+}
+
 /// A glyph: seven rows of five bits, the most significant bit on the left.
 /// Lowercase letters are drawn as capitals; a letter with no glyph of its
 /// own is drawn as a question mark.
 pub(crate) fn glyph(letter: char) -> [u8; 7] {
-    match letter.to_ascii_uppercase() {
+    match plain(letter).to_ascii_uppercase() {
         'A' => [0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
         'B' => [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],
         'C' => [0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e],
@@ -83,6 +97,17 @@ pub(crate) fn glyph(letter: char) -> [u8; 7] {
     }
 }
 
+/// Words as they are drawn. Games of *Dutchlantis* from before #780 keep the name of one town
+/// without its letter, for their state has it so. No other town of a shipped map lost one.
+pub(crate) fn spelled(words: &str) -> std::borrow::Cow<'_, str> {
+    match words.contains('\u{fffd}') {
+        true => words
+            .replace("Profond\u{fffd}ment", "Profond\u{e9}ment")
+            .into(),
+        false => words.into(),
+    }
+}
+
 /// The width of `text` at `scale`, in pixels: five columns and a gap of
 /// one for each letter, less the last gap.
 pub(crate) fn width(text: &str, scale: i64) -> i64 {
@@ -116,7 +141,7 @@ pub(crate) fn draw(
     colour: Rgb,
     limit: i64,
 ) {
-    for (index, letter) in text.chars().enumerate() {
+    for (index, letter) in spelled(text).chars().enumerate() {
         let start = x + index as i64 * 6 * scale;
         if start + 5 * scale > limit {
             break;
@@ -157,6 +182,15 @@ mod tests {
             assert_ne!(glyph(letter), question, "{letter:?} has no glyph");
         }
         assert_eq!(glyph('a'), glyph('A'), "lowercase is drawn as capitals");
+    }
+
+    #[test]
+    fn a_town_is_spelled_rightly_in_an_older_game_too() {
+        let lost = "Next: L'eau Profond\u{fffd}ment .";
+        assert_eq!(spelled(lost), "Next: L'eau Profond\u{e9}ment .");
+        assert_eq!(spelled("Another \u{fffd}"), "Another \u{fffd}");
+        assert_eq!(glyph('\u{e9}'), glyph('E'));
+        assert_eq!(width(&spelled(lost), 1), width(lost, 1));
     }
 
     #[test]

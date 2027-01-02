@@ -16,6 +16,10 @@ use crate::rng::SplitMix64;
 /// The step as it is now, for a game's boot record.
 /// From 2 on the towns' sizes change by the year (`grow.rs`).
 pub const TOWNS_VERSION: u32 = 2;
+/// The same step on a map that has a town whose name takes a letter beyond ASCII. It is read
+/// as the map has it, so that whoever looks for the town by its name finds it (#780). Only
+/// such a map has this version.
+pub const TOWNS_NAMED_VERSION: u32 = 3;
 
 const MONTH: f64 = 1.0 / 12.0;
 /// The part of what is lacking that a month closes, and of a town that a year replaces.

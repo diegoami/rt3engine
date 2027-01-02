@@ -986,6 +986,7 @@ impl Skin {
 
     /// How wide `words` are, in pixels.
     pub fn width(&self, board: &Board, face: Face, words: &str) -> i64 {
+        let words = &*text::spelled(words);
         match self.font(board, face) {
             Some(font) => words
                 .chars()
@@ -1017,6 +1018,7 @@ impl Skin {
         ink: Rgb,
         limit: i64,
     ) {
+        let words = &*text::spelled(words);
         let Some(font) = self.font(board, face) else {
             let dots = face.dots(board.w);
             text::draw(frame, words, x, y + dots, dots, ink, limit);
