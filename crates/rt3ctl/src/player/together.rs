@@ -9,7 +9,6 @@
 //! Beside it stand choices of another kind, each tried on a copy too: what the game would refuse
 //! is not shown. All forecasts are the bot's own.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use engine::money::Deal;
@@ -143,8 +142,11 @@ pub struct Proposal {
     pub id: Id,
     pub area: Area,
     pub title: String,
-    /// The first is what the bot would do by itself.
+    /// The first is what the bot would do by itself, and the second is to wait, but where the map
+    /// asks. Others come after them, and none changes its place.
     pub choices: Vec<Choice>,
+    /// Others may come still: [`Together::more`] looks for the next.
+    pub more: bool,
     /// The year and the month, 1 for January, from which on it may be proposed again after a No.
     /// `None` where No is no answer: to a question of the map.
     pub no_until: Option<(i32, u32)>,
@@ -392,6 +394,29 @@ struct Pot {
 /// Another choice beside the first.
 type Other = (Kind, Deed, Choice);
 
+/// The kinds of other choices, in the order in which they are looked for.
+const OTHERS: [Kind; 6] = [
+    Kind::ForTheMedal,
+    Kind::MostProfit,
+    Kind::ALine,
+    Kind::AnIndustry,
+    Kind::Cheapest,
+    Kind::NextBest,
+];
+
+/// The search for other choices, as far as it has come.
+struct Rest {
+    /// The place in [`OTHERS`] of the kind that is next.
+    next: usize,
+    /// What the bot itself would do, and the figures of the weightiest of it.
+    own: Vec<Deed>,
+    first: Choice,
+    /// All that is worth it, once that was weighed.
+    weighed: Option<Vec<Weighed>>,
+    /// What is there already, and what could not be had, whatever kind it was tried for.
+    known: BTreeSet<Matter>,
+}
+
 /// What is asked now.
 pub(super) struct Open {
     pub(super) proposal: Proposal,
@@ -399,6 +424,8 @@ pub(super) struct Open {
     deeds: Vec<Option<Deed>>,
     /// The step as the bot would do it. `None` for a question of the map that is open already.
     own: Option<Tried>,
+    /// What is still to be looked for.
+    rest: Option<Rest>,
     /// It is about where the month's money goes: what the first choice does, and what of it can be
     /// changed.
     pot: Option<Pot>,
@@ -564,6 +591,41 @@ impl Together {
             }
             None => changed,
         })
+    }
+
+    /// Looks for one more choice of the question that is open, and gives the question again with it.
+    /// What is there already stays as it is, in its place. Nobody needs to wait for it to answer.
+    pub fn more(&mut self, id: &Id) -> Result<Proposal, Refused> {
+        self.open_for(id)?;
+        let mut open = self.open.take().expect("it was there");
+        if let Some(mut rest) = open.rest.take() {
+            let scene = match open.pot.is_some() {
+                true => self.scene(Step::Grow(0)),
+                false => self.scene(self.step.expect("a question is of a step")),
+            };
+            if let Some((_, deed, choice)) = rest.find(scene, &open) {
+                open.proposal.choices.push(choice);
+                open.deeds.push(Some(deed));
+            }
+            if rest.next < OTHERS.len() {
+                open.rest = Some(rest);
+            }
+        }
+        open.proposal.more = open.rest.is_some();
+        let proposal = open.proposal.clone();
+        self.open = Some(open);
+        Ok(proposal)
+    }
+
+    /// The question that is open with all of its choices.
+    pub fn whole(&mut self, mut proposal: Proposal) -> Proposal {
+        while proposal.more {
+            match self.more(&proposal.id) {
+                Ok(next) => proposal = next,
+                Err(_) => proposal.more = false,
+            }
+        }
+        proposal
     }
 
     /// Answers the question that is open, and goes on to the next.
@@ -837,12 +899,14 @@ impl Together {
             area,
             title: step.title().to_string(),
             choices: vec![told.into_iter().next().unwrap_or(first)],
+            more: false,
             no_until: None,
         };
         let open = Open {
             proposal,
             deeds: vec![None],
             own: Some(own),
+            rest: None,
             pot: None,
             event: None,
             then: None,
@@ -963,13 +1027,13 @@ impl Together {
             return;
         }
         let did = own.bot.beside.did.clone().filter(|_| step.has_choices());
-        let others = did.as_ref().map_or(Vec::new(), |did| {
-            others(scene, std::slice::from_ref(did), &first)
-        });
+        let rest = did
+            .as_ref()
+            .map(|did| Rest::of(vec![did.clone()], first.clone()));
         if let Some(deed) = &did {
             first.nudges = scene.bot.nudges_of(deed, scene.month);
         }
-        self.open_with(step, area, step.title(), (first, did, others), (own, None));
+        self.open_with(step, area, step.title(), (first, did, rest), (own, None));
     }
 
     /// Asks where the month's money goes: all that the bot would do with it, or one other thing.
@@ -980,11 +1044,10 @@ impl Together {
             self.pass_over_the_pot();
             return;
         }
-        let scene = self.scene(Step::Grow(0));
-        let mut found = Vec::new();
+        let mut rest = None;
         let mut did = None;
         if let Some((place, deed, moment)) = &pot.main {
-            found = others(scene, &pot.deeds, &pot.parts[*place]);
+            rest = Some(Rest::of(pot.deeds.clone(), pot.parts[*place].clone()));
             first.nudges = moment.bot.nudges_of(deed, &moment.month);
             did = Some(deed.clone());
         }
@@ -1002,7 +1065,7 @@ impl Together {
             Step::Borrow,
             Area::Lines,
             title,
-            (first, did, found),
+            (first, did, rest),
             (own, Some(pot)),
         );
     }
@@ -1012,16 +1075,10 @@ impl Together {
         step: Step,
         area: Area,
         title: &str,
-        (first, did, others): (Choice, Option<Deed>, Vec<Other>),
+        (first, did, rest): (Choice, Option<Deed>, Option<Rest>),
         (own, pot): (Tried, Option<Pot>),
     ) {
-        let (mut choices, mut deeds) = (vec![first], vec![did]);
-        for (_, deed, choice) in others {
-            choices.push(choice);
-            deeds.push(Some(deed));
-        }
-        choices.push(wait());
-        deeds.push(None);
+        let choices = vec![first, wait()];
         let loan = choices[0].orders.iter().any(is_a_loan);
         let months = no_for(step, loan, pot.is_some());
         let proposal = Proposal {
@@ -1029,12 +1086,14 @@ impl Together {
             area,
             title: title.to_string(),
             choices,
+            more: rest.is_some(),
             no_until: self.in_months(months),
         };
         self.open = Some(Open {
             proposal,
-            deeds,
+            deeds: vec![did, None],
             own: Some(own),
+            rest,
             pot,
             event: None,
             then: None,
@@ -1075,12 +1134,14 @@ impl Together {
             area: Area::MapQuestion,
             title,
             choices,
+            more: false,
             no_until: None,
         };
         self.open = Some(Open {
             proposal,
             deeds: Vec::new(),
             own: None,
+            rest: None,
             pot: None,
             event: Some(event),
             then,
@@ -1289,108 +1350,113 @@ fn try_deed(scene: Scene, deed: &Deed) -> Result<Tried, String> {
     })
 }
 
-/// What else could be done in a step, each of another kind, and each tried. Where money can go
-/// into a line or into industry, one of each is among them if there is any.
-fn others(scene: Scene, own: &[Deed], first: &Choice) -> Vec<Other> {
-    let weighed = scene.bot.weighed(scene.step, scene.month);
-    let mut found: Vec<Other> = Vec::new();
-    // What could not be had, whatever kind it was tried for.
-    let failed: RefCell<BTreeSet<Matter>> = RefCell::new(own.iter().map(Deed::what).collect());
-    let (price, a_year) = (first.price, first.a_year.unwrap_or(0.0));
-    type Rank<'a> = &'a dyn Fn(&Weighed) -> Option<f64>;
-    let ranked = |rank: Rank<'_>| {
-        let all = weighed
-            .iter()
-            .filter_map(|one| Some((one.0.clone(), rank(one)?)));
-        all.collect::<Vec<_>>()
-    };
-    let kinds = [
-        (
-            Kind::ForTheMedal,
-            scene.bot.for_the_medal(scene.month, &weighed),
-        ),
-        (
-            Kind::MostProfit,
-            ranked(&|(_, _, net)| (*net > MORE * a_year.max(0.0)).then_some(*net)),
-        ),
-        (
-            Kind::Cheapest,
-            ranked(&|(_, cost, _)| (*cost < LESS * price && *cost > 0.0).then_some(-cost)),
-        ),
-    ];
-    for (kind, all) in kinds {
-        found.extend(best_of(
-            scene,
-            kind,
-            all,
-            &failed,
-            &found,
-            |choice| match kind {
-                // With the lists of its stations open it can be less than it looked.
-                Kind::MostProfit => choice.a_year.unwrap_or(0.0) > MORE * a_year.max(0.0),
-                Kind::Cheapest => choice.price < LESS * price && choice.a_year > Some(0.0),
-                _ => choice.medal.is_some() && choice.medal != first.medal,
-            },
-        ));
-    }
-    let rate = |(_, cost, net): &Weighed| Some(net / cost.max(1.0));
-    if found.is_empty() {
-        let all = ranked(&rate);
-        let pays = |choice: &Choice| choice.a_year > Some(0.0);
-        found.extend(best_of(scene, Kind::NextBest, all, &failed, &found, pays));
-    }
-    type Is = fn(&Deed) -> bool;
-    let sides: [(Kind, Is); 2] = [
-        (
-            Kind::ALine,
-            |one| matches!(one, Deed::Line(plan, _) if !plan.joined),
-        ),
-        (Kind::AnIndustry, |one| matches!(one, Deed::Works(_))),
-    ];
-    for (kind, is) in sides {
-        if own.iter().any(is) || found.iter().any(|one| is(&one.1)) {
-            continue;
+impl Rest {
+    fn of(own: Vec<Deed>, first: Choice) -> Rest {
+        Rest {
+            next: 0,
+            known: own.iter().map(Deed::what).collect(),
+            own,
+            first,
+            weighed: None,
         }
-        let most = scene.bot.spare() - scene.month.saving;
-        let any = scene.bot.any_of(kind, scene.month);
-        // A way is often longer than it looked: then one that costs far less is tried too.
-        let one = [1.0, LESS].into_iter().find_map(|part| {
-            let all = any.iter().filter(|one| one.1 <= part * most);
-            let all = all.map(|(deed, cost, net)| (deed.clone(), net / cost.max(1.0)));
-            best_of(scene, kind, all.collect(), &failed, &found, |_| true)
-        });
-        let Some(mut one) = one else {
-            continue;
+    }
+
+    /// Looks on, kind by kind, until something is found that can be had: each of another kind, and
+    /// each tried. Where money can go into a line or into industry, one of each is among the choices
+    /// if there is any.
+    fn find(&mut self, scene: Scene, open: &Open) -> Option<Other> {
+        while let Some(kind) = OTHERS.get(self.next).copied() {
+            self.next += 1;
+            let there: Vec<&Deed> = open.deeds.iter().skip(1).flatten().collect();
+            if let Some(found) = self.find_one(kind, scene, &there) {
+                self.known.insert(found.1.what());
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    fn find_one(&mut self, kind: Kind, scene: Scene, there: &[&Deed]) -> Option<Other> {
+        let is_line = |one: &Deed| matches!(one, Deed::Line(plan, _) if !plan.joined);
+        let is_industry = |one: &Deed| matches!(one, Deed::Works(_));
+        let has = |is: &dyn Fn(&Deed) -> bool, more: Option<&Deed>| {
+            self.own
+                .iter()
+                .chain(there.iter().copied())
+                .chain(more)
+                .any(is)
         };
-        one.2.why = beside(kind, &one.2, first);
-        // It is worth more here than a second thing of the same sort.
-        while found.len() + 2 > MOST_CHOICES {
-            found.pop();
+        let count = 1 + there.len();
+        // Room is kept for a line and for industry.
+        let fits = |one: &Deed| {
+            let lacks = [has(&is_line, Some(one)), has(&is_industry, Some(one))];
+            let lacks = lacks.iter().filter(|has| !**has).count();
+            count + 1 + lacks <= MOST_CHOICES
+        };
+        let weighed = self
+            .weighed
+            .get_or_insert_with(|| scene.bot.weighed(scene.step, scene.month));
+        let (price, a_year) = (self.first.price, self.first.a_year.unwrap_or(0.0));
+        type Rank<'a> = &'a dyn Fn(&Weighed) -> Option<f64>;
+        let ranked = |all: &[Weighed], rank: Rank<'_>| {
+            let all = all
+                .iter()
+                .filter_map(|one| Some((one.0.clone(), rank(one)?)));
+            all.collect::<Vec<_>>()
+        };
+        let rate = |(_, cost, net): &Weighed| Some(net / cost.max(1.0));
+        let all = match kind {
+            Kind::ForTheMedal => scene.bot.for_the_medal(scene.month, weighed),
+            Kind::MostProfit => ranked(weighed, &|(_, _, net)| {
+                (*net > MORE * a_year.max(0.0)).then_some(*net)
+            }),
+            Kind::Cheapest if count < MOST_CHOICES => ranked(weighed, &|(_, cost, _)| {
+                (*cost < LESS * price && *cost > 0.0).then_some(-cost)
+            }),
+            Kind::NextBest if there.is_empty() => ranked(weighed, &rate),
+            Kind::ALine if !has(&is_line, None) => Vec::new(),
+            Kind::AnIndustry if !has(&is_industry, None) => Vec::new(),
+            _ => return None,
+        };
+        if matches!(kind, Kind::ALine | Kind::AnIndustry) {
+            let most = scene.bot.spare() - scene.month.saving;
+            let any = scene.bot.any_of(kind, scene.month);
+            // A way is often longer than it looked: then one that costs far less is tried too.
+            let mut one = [1.0, LESS].into_iter().find_map(|part| {
+                let all = any.iter().filter(|one| one.1 <= part * most);
+                let all = all.map(|(deed, cost, net)| (deed.clone(), net / cost.max(1.0)));
+                best_of(scene, kind, all.collect(), &mut self.known, |_| true)
+            })?;
+            one.2.why = beside(kind, &one.2, &self.first);
+            return Some(one);
         }
-        found.push(one);
+        let all: Vec<(Deed, f64)> = all.into_iter().filter(|one| fits(&one.0)).collect();
+        let medal = self.first.medal.clone();
+        best_of(scene, kind, all, &mut self.known, |choice| match kind {
+            // With the lists of its stations open it can be less than it looked.
+            Kind::MostProfit => choice.a_year.unwrap_or(0.0) > MORE * a_year.max(0.0),
+            Kind::Cheapest => choice.price < LESS * price && choice.a_year > Some(0.0),
+            Kind::NextBest => choice.a_year > Some(0.0),
+            _ => choice.medal.is_some() && choice.medal != medal,
+        })
     }
-    found
 }
 
-/// The best of some, by their numbers, that can be had and for which `holds` says so; none that
-/// is there already.
+/// The best of some, by their numbers, that can be had and for which `holds` says so; none of those
+/// that are known, to which goes what cannot be had.
 fn best_of(
     scene: Scene,
     kind: Kind,
     mut all: Vec<(Deed, f64)>,
-    failed: &RefCell<BTreeSet<Matter>>,
-    found: &[Other],
+    known: &mut BTreeSet<Matter>,
     holds: impl Fn(&Choice) -> bool,
 ) -> Option<Other> {
     all.sort_by(|a, b| b.1.total_cmp(&a.1));
-    all.retain(|(deed, _)| {
-        let same = found.iter().any(|one| one.1.what() == deed.what());
-        !same && !failed.borrow().contains(&deed.what())
-    });
+    all.retain(|(deed, _)| !known.contains(&deed.what()));
     all.into_iter().take(TRIES).find_map(|(deed, _)| {
         let deed = scene.bot.with_a_fitting_train(deed);
         let Ok(tried) = try_deed(scene, &deed) else {
-            failed.borrow_mut().insert(deed.what());
+            known.insert(deed.what());
             return None;
         };
         let mut choice = describe_deed(scene, kind, &tried);
@@ -1813,7 +1879,7 @@ mod tests {
                 self.session.apply(order).unwrap();
             }
             assert_eq!(self.bot.digest(), self.session.state_digest());
-            turn.proposal
+            turn.proposal.map(|one| self.bot.whole(one))
         }
 
         fn go_on(&mut self) -> Option<Proposal> {
@@ -1872,7 +1938,7 @@ mod tests {
                 asked += 1;
                 // The first is the bot's own, and the last is to wait.
                 assert_eq!(one.choices[0].kind, Kind::Own);
-                assert_eq!(one.choices.last().unwrap().kind, Kind::Wait);
+                assert_eq!(one.choices[1].kind, Kind::Wait);
                 assert!(!one.choices[0].orders.is_empty() && !one.choices[0].words.is_empty());
                 next = game.say(&one, Answer::Take(0));
             }
@@ -2068,10 +2134,18 @@ mod tests {
         let kept = serde_json::from_str(&kept.to_string()).unwrap();
         let mut again = Together::again(&game.session, &kept).unwrap();
         let turn = again.go_on(&game.session);
-        assert_eq!(
-            (turn.orders, turn.proposal),
-            (Vec::new(), Some(next.clone()))
-        );
+        // The first choice and to wait come at once, and the others one by one, each after those
+        // that are there.
+        let mut asked_again = turn.proposal.unwrap();
+        assert_eq!((turn.orders.len(), asked_again.choices.len()), (0, 2));
+        assert!(asked_again.more);
+        while asked_again.more {
+            let more = again.more(&asked_again.id).unwrap();
+            let known = asked_again.choices.len();
+            assert_eq!(more.choices[..known], asked_again.choices[..]);
+            asked_again = more;
+        }
+        assert_eq!(asked_again, next);
         assert_eq!(again.who, game.bot.who);
         assert_eq!(
             (&again.no, &again.no_steps),
@@ -2200,7 +2274,8 @@ mod tests {
                 for other in 1..4 {
                     let (again, vote) = with_other_dice(other, || {
                         let mut again = Together::again(&game.session, &kept).unwrap();
-                        let again_asked = again.go_on(&game.session).proposal;
+                        let turn = again.go_on(&game.session);
+                        let again_asked = turn.proposal.map(|one| again.whole(one));
                         let open = again.open.as_ref().unwrap();
                         let own = open.own.as_ref().map(|own| own.bot.session.state_digest());
                         (again_asked, own)
@@ -2281,7 +2356,7 @@ mod tests {
                     rested += usize::from(month >= last.0 + RESTS);
                 }
                 all.push(figures);
-                next = game.say(&asked, Answer::Take(asked.choices.len() - 1));
+                next = game.say(&asked, Answer::Take(1));
             }
             game.run_on();
         }

@@ -19,6 +19,8 @@
 
 Lines, further trains, stations at industry and industry stand beside each other in one question. What goes as a group (trains that are sent elsewhere, old locomotives, idle track, shares and dividends) is taken as the bot would do it, or left.
 
+**The first choice and *wait* come at once,** and the others one by one, each after those that are there, so that one can read and answer meanwhile.
+
 **How much is asked** is one choice of three, and what is not asked the bot does by itself and says:
 
 - **the large things,** the first at every start: a new line, an industry, rights, another company, a loan, going bankrupt, what the map asks, and what costs more than a quarter of the cash there is. Where a month's money goes, loan, lines, trains, second tracks and industry together, is **one** question here: the first choice is all that the bot would do with it, told thing by thing. Any other choice is done alone, and no more of that money is spent this month than it shows.
