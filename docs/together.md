@@ -25,7 +25,8 @@ more often at the start, while there is money to spend. Each question comes by i
 **The list** has one row for each way to go on. Its columns say what it costs, what the bot **hopes** it brings in a year, and in how many years it is paid
 back. Red means that it loses money, or that it is paid back late or never. The star marks what the bot would do. *Wait* is always there.
 
-**Under the list** stands more about the one you have clicked: its train or its building, what it does for the medal, and why the bot offers it.
+**Under the list** stands more about the one you have clicked: its train or its building, what it does for the medal, and why the bot offers it. Where it is several
+things, such as trains that are sent elsewhere, each has its line. If money could go into a line but the bot found none that it can pay for, the panel says that too.
 
 **On the map** each way has its number. The yellow one is the one in hand; point at another row to see that one. A number with a tip at the edge lies further on in
 that direction: click its row, and the view goes there.

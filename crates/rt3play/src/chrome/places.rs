@@ -1316,6 +1316,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             ),
         },
         Control::Plan(what) => match what {
+            PlanDo::Scroll(_) => ("Read on", "More of what it does. The wheel does it too."),
             PlanDo::Show(_) => ("Look at this one", "On the map, and why. A year is after fuel, upkeep and an industry's costs, before interest."),
             PlanDo::Take => (
                 "Do it",

@@ -80,4 +80,6 @@ What was learned from real proposals: a row names a line by its two towns and a 
 
 **None of these** says until when: *Not again before March 1832*.
 
+**Several things in one choice** stand line by line in its card, with a bar where they are many. **No line among the choices:** where money could go into one, a muted line says that the bot found none that this money can pay for. That is what the bot found, not a proof: it tries only the best few.
+
 **Open:** whether a game of the campaign still counts when it is played together. It does now.

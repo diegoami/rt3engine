@@ -596,6 +596,7 @@ impl Beside {
             Some(PlanOption {
                 what: now.name.clone(),
                 full: now.words.clone(),
+                lines: now.lines.clone(),
                 reckons,
                 figures: figures(now),
                 late: now.years_back.is_some_and(|years| years > left),
@@ -640,8 +641,22 @@ impl Beside {
             nth: self.nth,
             cash: money(session.player().cash),
             no_until: until(&open.proposal),
+            note: without_a_line(&open.proposal),
             options: options.collect(),
         })
+    }
+}
+
+/// Says so where money could go into a line too, and none is among the choices.
+fn without_a_line(proposal: &Proposal) -> String {
+    let all = &proposal.choices;
+    let could = all
+        .iter()
+        .any(|one| one.train.is_some() || one.industry.is_some());
+    let lays = all.iter().any(|one| !on_the_map(one).lines.is_empty());
+    match could && !lays {
+        true => "The bot found no line that this money can pay for.".to_string(),
+        false => String::new(),
     }
 }
 
@@ -677,7 +692,15 @@ fn figures(choice: &Choice) -> Option<[String; 3]> {
             true => format!("+{}", money(-choice.price)),
             false => money(choice.price),
         },
-        choice.a_year.map_or_else(none, money),
+        choice.a_year.map_or_else(none, |sum| {
+            // A forecast is no more exact than that.
+            let thousands = (sum / 1_000.0).round();
+            match thousands {
+                t if t.abs() >= 10.0 => money(t * 1_000.0),
+                t if t < 0.0 => format!("-${}K", -t),
+                t => format!("${}K", t.abs()),
+            }
+        }),
         years,
     ])
 }

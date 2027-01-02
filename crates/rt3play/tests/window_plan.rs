@@ -10,7 +10,7 @@ use engine::track::distance;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
 };
-use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView};
+use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView, Roll};
 use rt3play::host::planned::Planned;
 use rt3play::keys::PlanKey;
 use rt3play::together::{Beside, Partner};
@@ -147,6 +147,7 @@ fn proposal(session: &Session) -> (PlanView, Vec<Planned>) {
         nth: 1,
         cash: "$1,100K".to_string(),
         no_until: Some("March 1830".to_string()),
+        note: String::new(),
         options,
     };
     let of_works = Planned {
@@ -187,6 +188,7 @@ fn question() -> PlanView {
         nth: 2,
         cash: "$640K".to_string(),
         no_until: None,
+        note: String::new(),
         options,
     }
 }
@@ -196,6 +198,63 @@ fn settle_plan(window: &mut Window, all: &[Planned], t: u64) {
         .host
         .show_planned(all.to_vec(), window.chrome.planned());
     settle(window, t);
+}
+
+#[test]
+fn many_trains_stand_line_by_line_and_can_be_read_to_the_end() {
+    let dir = std::env::temp_dir().join(format!("rt3play-lines-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(mut window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping the lines of a plan");
+        return;
+    };
+    settle(&mut window, 10);
+    window.click_control(Control::Start, 20);
+    window.read_on(50);
+    let (mut view, all) = proposal(window.host.session());
+    let told =
+        |nth| format!("Train {nth}, Ayr - Dundee, left $20K in a year: send it Dumfries - Ayr");
+    view.options.truncate(1);
+    view.options[0].lines = (1..=14).map(told).collect();
+    view.options[0].train = None;
+    view.options[0].knobs.clear();
+    view.note = "The bot found no line that this money can pay for.".to_string();
+    let mut t = 1_000;
+    for size in [(640, 480), (1366, 768)] {
+        t += 10_000;
+        rt3play::launch::resize(&mut window.chrome, &mut window.host, size);
+        window.chrome.set_plan(Some(view.clone()));
+        settle_plan(&mut window, &all, t);
+        shot(&mut window, &format!("lines-{}", size.0));
+        let bar = |window: &Window| {
+            let all = window.chrome.bars();
+            *all.iter()
+                .find(|one| one.roll == Roll::Plan)
+                .expect("more than has room")
+        };
+        let down = |window: &Window| {
+            let bar = bar(window);
+            let step = (bar.shown - 1).max(1) as i32;
+            bar.leads(true)
+                .then_some(Control::Plan(PlanDo::Scroll(step)))
+        };
+        let mut clicks = 0;
+        while let Some(control) = down(&window) {
+            clicks += 1;
+            assert!(clicks < 40, "it comes to an end");
+            window.click_control(control, t + 100 * clicks);
+        }
+        settle_plan(&mut window, &all, t + 5_000);
+        let bar = bar(&window);
+        assert_eq!(bar.first + bar.shown, bar.all);
+        let panel = window.chrome.plan_rect().expect("open");
+        let last = window.chrome.rect_of(Control::Plan(PlanDo::TakeAll));
+        assert!(last.expect("shown").bottom() <= panel.bottom(), "{size:?}");
+        shot(&mut window, &format!("lines-end-{}", size.0));
+        let cut = window.chrome.skin().cut();
+        assert!(cut.is_empty(), "{size:?}: {cut:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -306,6 +365,7 @@ fn choice(session: &Session, towns: [(&str, [f64; 2]); 2], yearly: f64) -> Optio
         kind: Kind::Own,
         name: format!("{} - {}", ends[0].0, ends[1].0),
         industry: None,
+        lines: Vec::new(),
         words: format!("{} - {}", ends[0].0, ends[1].0),
         why: "The towns are near each other.".to_string(),
         price,
@@ -693,6 +753,9 @@ fn five_years_are_played_together_with_the_bot() {
             let take = chrome.rect_of(TAKE).expect("shown");
             assert!(take.bottom() <= panel.bottom(), "{size:?}: {view:#?}");
             assert!(panel.bottom() <= pane.bottom(), "{size:?}: {view:#?}");
+            let last = chrome.rect_of(Control::Plan(PlanDo::TakeAll));
+            let last = last.expect("shown").bottom();
+            assert!(last <= panel.bottom(), "{size:?}: {view:#?}");
             let cut = chrome.names_cut();
             assert!(cut.is_empty(), "{size:?}: {cut:?}");
             // One picture of each kind of question.

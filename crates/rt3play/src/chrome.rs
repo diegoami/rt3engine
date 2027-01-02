@@ -4011,6 +4011,8 @@ impl Chrome {
                 clicks.push(Control::BankScroll(by.signum()));
             } else if over(self.log_rect()) {
                 clicks.push(Control::LogScroll(2 * by.signum()));
+            } else if self.plan_bar().is_some() && over(self.plan_rect()) {
+                clicks.push(Control::Plan(PlanDo::Scroll(by)));
             } else if over(self.cargo_rect()) {
                 clicks.push(Control::TableScroll(by));
             } else if !menu && !self.bare && self.showing().is_list() && over(self.rows_rect()) {

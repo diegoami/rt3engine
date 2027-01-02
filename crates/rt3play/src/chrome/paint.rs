@@ -4,6 +4,7 @@
 use raster2d::{Frame, Rgb};
 
 use super::places::{self, Closed};
+use super::plan::PlanDo;
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region, Roll};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
@@ -625,6 +626,7 @@ impl Chrome {
             Control::TableScroll(by) => self.arrow(frame, Roll::Table, by, down),
             Control::BankScroll(by) => self.arrow(frame, Roll::Bank, by, down),
             Control::LogScroll(by) => self.arrow(frame, Roll::Log, by, down),
+            Control::Plan(PlanDo::Scroll(by)) => self.arrow(frame, Roll::Plan, by, down),
             Control::TurnTrain(by) => {
                 let place = if by < 0 { 143 } else { 145 } + usize::from(down);
                 let (at, size) = ((r.x, r.y), Some((r.w, r.h * 3 / 4)));

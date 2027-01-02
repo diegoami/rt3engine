@@ -71,12 +71,15 @@ pub enum Roll {
     Bank,
     News,
     Log,
+    /// The lines of what the bot proposes.
+    Plan,
     /// The games of the start screen, which has no chrome.
     Games,
 }
 
 /// The lowest first: one that lies over another is drawn, and answers, before it.
-const ROLLS: [Roll; 6] = [
+const ROLLS: [Roll; 7] = [
+    Roll::Plan,
     Roll::News,
     Roll::Cargo,
     Roll::Bank,
@@ -325,6 +328,7 @@ impl Chrome {
                 let (panel, top) = self.log_rect().zip(self.log_top())?;
                 return self.log_bar(panel, top);
             }
+            Roll::Plan => return self.plan_bar(),
             Roll::Games => return None,
         };
         self.bar_of(roll, place, [first, shown, all])
@@ -378,6 +382,7 @@ impl Chrome {
             (Roll::Cargo, self.cargo_desk_rect()),
             (Roll::Bank, self.bank_rect()),
             (Roll::Log, self.log_rect()),
+            (Roll::Plan, self.plan_rect()),
         ];
         let over = |rect: &Option<Rect>| rect.is_some_and(|rect| rect.contains(x, y));
         let on = |bar: &Bar| bar.track().contains(x, y);
@@ -415,6 +420,7 @@ impl Chrome {
             Roll::Bank => self.bank.first = first,
             Roll::News => self.desk.first = first,
             Roll::Log => self.book.first = first,
+            Roll::Plan => self.plan_rolls_to(first),
             Roll::Games => {}
         }
         self.keep_place();
