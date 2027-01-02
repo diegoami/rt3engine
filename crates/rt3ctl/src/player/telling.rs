@@ -1,11 +1,11 @@
 //! What the bot proposes, in words: a line for each thing that would be done (`together.rs`).
 
 use engine::money::Deal;
-use engine::session::SessionOrder;
+use engine::session::{IndustryView, SessionOrder};
 use engine::track::{distance, nearest_on_segment};
 
 use super::month::Step;
-use super::together::{begun_large, part_of, to_be_done, Choice};
+use super::together::to_be_done;
 use super::{Player, Service};
 
 /// So near track passes by an industry, in world units.
@@ -134,7 +134,7 @@ impl Player {
 
     /// What sets an industry apart: what it makes of what, what it earned, and whether the company's
     /// trains can come to it.
-    pub(super) fn why_industry(&self, works: usize, choice: &Choice) -> String {
+    pub(super) fn why_industry(&self, works: usize, after: &Player) -> String {
         let Some(one) = self.session.industry(works) else {
             return String::new();
         };
@@ -147,9 +147,9 @@ impl Player {
         };
         let earned = match self.year() - one.books.built {
             0 => "is new".to_string(),
-            1 => format!("earned {} last year", thousands(one.books.profit(1))),
+            1 => format!("made {} last year", thousands(one.books.profit(1))),
             _ => format!(
-                "earned {} last year and {} the year before",
+                "made {} last year and {} the year before",
                 thousands(one.books.profit(1)),
                 thousands(one.books.profit(2))
             ),
@@ -165,22 +165,39 @@ impl Player {
         let passes =
             legs.any(|leg| distance(nearest_on_segment(one.at, leg[0], leg[1]), one.at) < NEAR);
         let way = match reached {
-            Some(town) => format!("Your station at {} reaches it.", town.name),
-            None if passes => "Your track passes near it.".to_string(),
-            None => "No track of yours is near.".to_string(),
+            Some(town) => format!("your station at {} reaches it", town.name),
+            None if passes => "your track passes near it".to_string(),
+            None => "no track of yours is near".to_string(),
         };
         let makes = and(&lower(&one.trade.makes));
         let does = match makes.is_empty() {
             true => String::new(),
-            false => format!("makes {makes}{of}, and "),
+            false => format!("makes {makes}{of}, "),
         };
-        let part = part_of(choice);
-        let part = part.trim().trim_end_matches('.');
-        let part = match part.is_empty() {
-            true => String::new(),
-            false => format!(", {part}"),
-        };
-        begun_large(&format!("it {does}{earned}{part}. {way}"))
+        // The next best, as the diary tells it of one that was bought.
+        let known = self.decisions.len().min(after.decisions.len());
+        let bought = after.decisions[known..]
+            .iter()
+            .find(|one| one["works"] == works);
+        let next = bought.and_then(|told| {
+            let other = &told["next_best"];
+            let next = usize::try_from(other["works"].as_u64()?).ok()?;
+            let next = self.session.industry(next)?;
+            let part = other["return_rate"].as_f64()? / told["return_rate"].as_f64()?;
+            let named = |one: &IndustryView| self.beside_a_town(&one.label.to_lowercase(), one.at);
+            let what = named(&next);
+            let which = if what == named(&one) {
+                "another"
+            } else {
+                "the"
+            };
+            Some(format!(
+                " For its price, {which} {what} would bring {}.",
+                crate::diary::share(part)
+            ))
+        });
+        let next = next.unwrap_or_default();
+        format!("It {does}{earned}, and {way}.{next}")
     }
 }
 
