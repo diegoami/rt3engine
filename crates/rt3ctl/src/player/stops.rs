@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine::session::{IndustryView, Session, SessionOrder, StationSize};
+use engine::session::{BuiltStation, IndustryView, Session, SessionOrder, StationSize};
 use engine::track::{distance, nearest_on_segment, WorldPoint, TERRAIN_CELL_UNITS};
 use serde_json::{json, Value};
 
@@ -201,6 +201,12 @@ impl Player {
             }
         }
         false
+    }
+
+    /// Whether a station of its own reaches a place.
+    pub(super) fn station_reaches(&self, one: &BuiltStation, at: WorldPoint) -> bool {
+        let size = StationSize::ALL[one.size.min(StationSize::ALL.len() - 1)];
+        reaches(&self.session, one.at, size, at)
     }
 
     fn is_good_stop(&self, one: &Stop, most: f64, left: f64, least: Option<f64>) -> bool {

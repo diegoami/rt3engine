@@ -11,7 +11,7 @@ use super::kept::{at, exact, number, place, whole};
 use super::month::{Month, Step};
 use super::shunned::{Shunned, Shuns};
 use super::stops::Stop;
-use super::together::{Area, Together, Who};
+use super::together::{Area, Together, Waited, Who};
 use super::{Player, Style};
 use crate::goal::goal_to_play;
 
@@ -74,6 +74,15 @@ impl Together {
             .map(|(one, until)| json!([no_kept(one), until]));
         let no_steps = self.no_steps.iter();
         let no_steps = no_steps.map(|(step, until)| json!([step_kept(*step), until]));
+        let waited = self.waited.iter().map(|(what, one)| {
+            json!([
+                what,
+                one.times,
+                one.until,
+                exact(one.price),
+                exact(one.a_year)
+            ])
+        });
         let stops: Vec<Value> = bot.stops.1.iter().map(Stop::keep).collect();
         json!({
             "together": VERSION,
@@ -97,6 +106,7 @@ impl Together {
             "who": who,
             "no": no.collect::<Vec<_>>(),
             "no_steps": no_steps.collect::<Vec<_>>(),
+            "waited": waited.collect::<Vec<_>>(),
             // The open question is asked again, by the same number.
             "asked": self.asked - self.open_questions(),
             "turns_at": self.turns_at,
@@ -164,6 +174,16 @@ impl Together {
         let stops = list(&kept["stops"][1])?;
         let stops = stops.iter().map(Stop::again).collect::<Option<_>>()?;
         bot.stops = (months(&kept["stops"][0]), stops);
+        let waited = list(&kept["waited"])?;
+        let waited = waited.iter().map(|one| {
+            let known = Waited {
+                times: months(&one[1])?,
+                until: months(&one[2])?,
+                price: number(&one[3])?,
+                a_year: number(&one[4])?,
+            };
+            Some((one[0].as_str()?.to_string(), known))
+        });
         let step = &kept["step"];
         Some(Together {
             month,
@@ -174,6 +194,7 @@ impl Together {
             who: who.collect::<Option<_>>()?,
             no,
             no_steps: steps.collect::<Option<_>>()?,
+            waited: waited.collect::<Option<_>>()?,
             asked: months(&kept["asked"])?,
             given: bot.session.orders().len(),
             turns_at: kept["turns_at"].as_u64()?,

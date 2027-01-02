@@ -14,22 +14,27 @@
 | cheapest | costs less than the first and is worth it | 30 % less |
 | for the medal | does most for what the medal lacks: towns, miles, profit of industry, loads of a cargo | another thing than the first |
 | next best | the next best for its price, where there is none of these | |
-| wait | nothing now; it can be asked again next month | always there |
+| a line, an industry | the best new line that can be paid, and the best industry, where none of the others is one: also where the bot would not think it worth its price, with its honest figures | always, if there is one; at most four choices beside *wait* |
+| wait | nothing now; it can be asked again next month, and after the second time in a row in half a year, unless its figures changed by a fifth | always there |
 
 Lines, further trains, stations at industry and industry stand beside each other in one question. What goes as a group (trains that are sent elsewhere, old locomotives, idle track, shares and dividends) is taken as the bot would do it, or left.
 
 **A change** (locomotive, cars, cargo, number of trains, size of the stations, a second track, other ends) is reckoned anew by the same rules with what is fixed, and tried, before it is shown.
 
-**No** means none of these for a year, and the month is thought on from there. **The player's own orders** reach the bot by the game's log, to the tick: it weighs anew, and a train that the player buys or sends is theirs until they give it to the bot. **An answer to a question that is gone** changes nothing.
+**No** means none of these for a year, or for three months where a medal hangs on it or it is a loan; and the month is thought on from there. **The player's own orders** reach the bot by the game's log, to the tick: it weighs anew, and a train that the player buys or sends is theirs until they give it to the bot. **An answer to a question that is gone** changes nothing.
 
-**What it does not do yet:** it is not kept with a saved game, so it begins anew when one is loaded, and a No is forgotten then. Only what is asked about money in lines and industry has several choices; the other steps have the bot's own and *wait*.
+**It can be written down and read again** at any question, and comes back to the same one.
+
+**It tells nothing that nobody can know yet.** Dice that fall later are not told, nor how a vote would end, what a map gives for a line as it is laid, what it asks because of a step, or how far one's own purchases move the price of a share. What a person can find out on the same day by building and taking back is told.
+
+**What it does not do yet:** only what is asked about money in lines and industry has several choices; the other steps have the bot's own and *wait*.
 
 ## What has to hold
 
 *Written before the games of it were played.* 34 maps, seed 465, which nothing was played with:
 
 1. The bot alone ends in the same digest before this change (8b37fe24) and with it, in all 34.
-2. The same games with every first choice taken from outside, as a window would, end in that digest too, in all 34; and each month the bot's own copy is the game.
+2. The same games with every first choice taken from outside, as a window would, end in that digest too, in all 34; and each month the bot's own copy is the game. At every question the bot is made again from what it wrote down, and asked again as if all dice that have not fallen yet fell otherwise: the proposal is the same in every field, and so is what one change would make of its first choice.
 3. Somebody who takes, changes, refuses and waits as dice fall, and gives orders of their own in between, never brings an order that the game refuses, nor a copy that is another game.
 
-Six games were played before, to build it: *Ireland* 441, *Central Pacific* 442 and *Tex-Mex* 464 held in 1 and 2, *Dutchlantis* 461 in 1.
+Games were played before, to build it, with seeds 441 to 464, and some forty with seed 465 on states that were changed afterwards, by what was asked for and not by what they showed: those games are played anew.
