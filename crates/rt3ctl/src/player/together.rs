@@ -1103,7 +1103,16 @@ impl Together {
         for part in &mut pot.parts {
             if part.orders.iter().any(is_a_loan) && !part.lines.is_empty() {
                 tell_loan(part, done.as_ref());
+                if done.is_none() {
+                    part.why += &self.put_by(0.0);
+                }
             }
+        }
+        let loan = |one: &Choice| one.orders.iter().any(is_a_loan);
+        if let (true, Some(main)) = (pot.parts.iter().any(loan), &pot.main) {
+            let price = pot.parts.iter().filter(|one| !loan(one));
+            let price = price.map(|one| one.price).sum();
+            pot.parts[main.0].why += &self.put_by(price);
         }
         pot
     }
@@ -1113,6 +1122,20 @@ impl Together {
         while let Some(step) = self.step.filter(|step| step.takes_money()) {
             self.step = self.bot.pass_over(step, &mut self.month, false);
         }
+    }
+
+    /// Why it borrows for something that the cash would pay for.
+    fn put_by(&self, price: f64) -> String {
+        let cash = self.bot.cash();
+        if cash <= price.max(0.0) {
+            return String::new();
+        }
+        let kept = (cash - self.bot.spare()) / 1e3;
+        format!(
+            " There is ${:.0}K in the bank, but the bot wants to keep ${kept:.0}K of its own there, \
+             for a quarter of a year's upkeep, wages, interest and dividends. So it borrows.",
+            cash / 1e3
+        )
     }
 
     /// Says that money is kept together for the medal, once nothing was laid or bought for so many
@@ -1154,7 +1177,11 @@ impl Together {
         let earned = self.bot.session.books().and_then(|books| books.profit(1));
         let pace = earned.filter(|earned| *earned > 0.0).map(|earned| {
             let years = ((asked - cash) / earned).ceil();
-            (years < 40.0).then(|| format!(", {} at this pace", self.bot.year() + years as i32))
+            (years < 40.0).then(|| {
+                // Last year's profit, with nothing paid for track: so it is the earliest.
+                let year = self.bot.year() + years as i32;
+                format!(", with last year's profit not before {year}")
+            })
         });
         let pace = pace.flatten().unwrap_or_default();
         let (have, asked) = (millions(cash), millions(asked));
@@ -1192,6 +1219,7 @@ impl Together {
             let pot = self.try_pot();
             let done = pot.main.as_ref().map(|one| &pot.parts[one.0]);
             tell_loan(&mut first, done);
+            first.why += &self.put_by(done.map_or(0.0, |done| done.price));
             // A No to the loan is one to what would be done with it.
             if let Some((_, deed, _)) = pot.main {
                 own.bot.beside.did = Some(deed);
