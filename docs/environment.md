@@ -168,6 +168,14 @@ is present: `RT3_HOME`, `RT3_HOME_105`, `RT3_HOME_106`,
 never falls back from an explicitly requested community profile to vanilla:
 a missing/corrupt/wrong archive is an error.
 
+**A test program that dies without a word.** On some cloud machines (seen
+2027-01-02) the software graphics driver makes an instruction the processor
+does not have, and the programs that draw with the card (`gpu3d`'s `card`,
+`rt3play`'s `session_host_3d` and `window_on_card`) die of SIGILL. There is no
+line with `FAILED` then: look for `signal:` and `error: test failed` too, and
+see that every program has a result. `GALLIUM_OVERRIDE_CPU_CAPS=avx` in front
+of the command limits what the driver makes, and the three pass.
+
 ### The original in a cloud container
 
 Measured on 2026-12-24 in the container of the project's cloud environment

@@ -5,11 +5,25 @@
 
 use raster2d::{Frame, Rgb};
 
+/// A letter without its accent: the dots have no room for one.
+fn plain(letter: char) -> char {
+    match letter {
+        '\u{c0}'..='\u{c5}' | '\u{e0}'..='\u{e5}' => 'A',
+        '\u{c7}' | '\u{e7}' => 'C',
+        '\u{c8}'..='\u{cb}' | '\u{e8}'..='\u{eb}' => 'E',
+        '\u{cc}'..='\u{cf}' | '\u{ec}'..='\u{ef}' => 'I',
+        '\u{d1}' | '\u{f1}' => 'N',
+        '\u{d2}'..='\u{d6}' | '\u{d8}' | '\u{f2}'..='\u{f6}' | '\u{f8}' => 'O',
+        '\u{d9}'..='\u{dc}' | '\u{f9}'..='\u{fc}' => 'U',
+        other => other,
+    }
+}
+
 /// A glyph: seven rows of five bits, the most significant bit on the left.
 /// Lowercase letters are drawn as capitals; a letter with no glyph of its
 /// own is drawn as a question mark.
 pub(crate) fn glyph(letter: char) -> [u8; 7] {
-    match letter.to_ascii_uppercase() {
+    match plain(letter).to_ascii_uppercase() {
         'A' => [0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
         'B' => [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],
         'C' => [0x0e, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0e],
@@ -83,10 +97,47 @@ pub(crate) fn glyph(letter: char) -> [u8; 7] {
     }
 }
 
+/// The towns whose names end in a space on their map, which is *Dutchlantis* (#780).
+const ENDING_IN_A_SPACE: [&str; 3] = ["Ijsvogel ", "L'eau Profond\u{e9}ment ", "Ontwoekeren "];
+
+/// Words as they are drawn. A game's state has the names of its towns as the map does, or did
+/// when it was begun, and three things of them are no part of a name (#780):
+///
+/// - Games of *Dutchlantis* from before have one town without its letter. No other town of a
+///   shipped map lost one.
+/// - Three towns there end in a space, which would stand before a stop or beside another one.
+/// - Control characters stand before *Louisville* and *South Bend* on two maps.
+pub(crate) fn spelled(words: &str) -> std::borrow::Cow<'_, str> {
+    let hidden = |letter: char| letter.is_ascii_control() && letter != '\n';
+    let mut said = std::borrow::Cow::Borrowed(words);
+    if said.contains(hidden) {
+        said = said.replace(hidden, "").into();
+    }
+    if said.contains('\u{fffd}') {
+        said = said
+            .replace("Profond\u{fffd}ment", "Profond\u{e9}ment")
+            .into();
+    }
+    for name in ENDING_IN_A_SPACE {
+        if said.contains(name) {
+            let mut parts = said.split(name);
+            let mut cut = parts.next().unwrap_or_default().to_string();
+            for part in parts {
+                // Before a word it is the space between the two.
+                let word = part.starts_with(|next: char| next.is_alphanumeric() || next == '(');
+                cut.push_str(if word { name } else { name.trim_end() });
+                cut.push_str(part);
+            }
+            said = cut.into();
+        }
+    }
+    said
+}
+
 /// The width of `text` at `scale`, in pixels: five columns and a gap of
 /// one for each letter, less the last gap.
 pub(crate) fn width(text: &str, scale: i64) -> i64 {
-    match text.chars().count() {
+    match spelled(text).chars().count() {
         0 => 0,
         letters => (6 * letters as i64 - 1) * scale,
     }
@@ -116,7 +167,7 @@ pub(crate) fn draw(
     colour: Rgb,
     limit: i64,
 ) {
-    for (index, letter) in text.chars().enumerate() {
+    for (index, letter) in spelled(text).chars().enumerate() {
         let start = x + index as i64 * 6 * scale;
         if start + 5 * scale > limit {
             break;
@@ -157,6 +208,30 @@ mod tests {
             assert_ne!(glyph(letter), question, "{letter:?} has no glyph");
         }
         assert_eq!(glyph('a'), glyph('A'), "lowercase is drawn as capitals");
+    }
+
+    #[test]
+    fn towns_are_drawn_without_what_is_no_part_of_their_names() {
+        for (kept, drawn) in [
+            (
+                "Next: L'eau Profond\u{fffd}ment .",
+                "Next: L'eau Profond\u{e9}ment.",
+            ),
+            ("Ijsvogel ", "Ijsvogel"),
+            (
+                "from Ijsvogel  to Ontwoekeren ",
+                "from Ijsvogel to Ontwoekeren",
+            ),
+            ("Ijsvogel and Rostock", "Ijsvogel and Rostock"),
+            ("Ijsvogel (2)", "Ijsvogel (2)"),
+            ("\u{c}Louisville\nnext", "Louisville\nnext"),
+            ("\u{13}\u{f}\u{15}\u{12}South Bend", "South Bend"),
+            ("Another \u{fffd}  3", "Another \u{fffd}  3"),
+        ] {
+            assert_eq!(spelled(kept), drawn);
+            assert_eq!(spelled(drawn), drawn);
+        }
+        assert_eq!(glyph('\u{e9}'), glyph('E'));
     }
 
     #[test]
