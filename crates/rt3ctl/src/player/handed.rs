@@ -33,6 +33,9 @@ pub fn why_not(session: &Session) -> Option<&'static str> {
     None
 }
 
+/// So much stays in hand where what was left half done is finished.
+const LEFT_IN_HAND: f64 = 20_000.0;
+
 impl Player {
     /// Takes the railway as it stands on the day it is handed over: what its trains earn is
     /// counted from now on.
@@ -131,6 +134,11 @@ impl Player {
         }
     }
 
+    /// Builds the towers and sheds that the trains there need, before all else.
+    pub(super) fn serve_what_is_handed(&mut self) {
+        self.serve_them_within(|bot| bot.cash() - LEFT_IN_HAND);
+    }
+
     /// Buys a train for each line that has none, where one pays its own way: a line of the
     /// bot's comes with its train, and one that a person laid may wait for it. It takes less
     /// to do this than to begin something: the track is paid for. So with towers and sheds: a
@@ -138,8 +146,6 @@ impl Player {
     ///
     /// Each line is tried once (`tried_lines`): a train that is given up there is not bought again.
     pub(super) fn finish_the_lines(&mut self) {
-        const LEFT_IN_HAND: f64 = 20_000.0;
-        self.serve_them_within(|bot| bot.cash() - LEFT_IN_HAND);
         loop {
             let chains = self.chains();
             let run = self.services.iter().filter_map(|one| chains[one.ends[0]]);

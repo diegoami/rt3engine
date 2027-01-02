@@ -2622,4 +2622,33 @@ mod tests {
         }
         assert!(met > 0, "no such month was met");
     }
+
+    /// Towers and sheds are service, also on a railway that a person had a hand in: they are built
+    /// without a word where service is the bot's, and never asked about as trains.
+    #[test]
+    fn towers_and_sheds_are_service() {
+        let Some(mut game) = begun("British Isles", 465) else {
+            return;
+        };
+        let mut served = 0;
+        for month in 0..72 {
+            if month == 50 {
+                // From here on the railway is not the bot's alone.
+                let order = SessionOrder::Deal(Deal::SetDividend(10));
+                game.session.apply(order).unwrap();
+            }
+            let known = game.session.orders().len();
+            let mut next = game.go_on();
+            while let Some(one) = next {
+                let builds = |one: &SessionOrder| matches!(one, SessionOrder::BuildService { .. });
+                assert!(!one.choices[0].orders.iter().any(builds), "{one:?}");
+                next = game.say(&one, Answer::Take(0));
+            }
+            let builds = |one: &&SessionOrder| matches!(one, SessionOrder::BuildService { .. });
+            let built = stayed(&game.session, known).iter().filter(builds).count();
+            served += if month > 50 { built } else { 0 };
+            game.run_on();
+        }
+        assert!(served > 0);
+    }
 }

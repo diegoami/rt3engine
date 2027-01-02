@@ -1082,6 +1082,7 @@ impl Player {
                 if options.handed {
                     self.look_at_what_is_handed();
                     self.send_who_stands();
+                    self.serve_what_is_handed();
                     self.finish_the_lines();
                 }
                 self.work_a_month(options.ordinary);

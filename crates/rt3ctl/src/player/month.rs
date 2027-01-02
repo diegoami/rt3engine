@@ -35,6 +35,7 @@ pub(super) enum Step {
     /// Of a railway that was handed over: how it stands, trains that stand, and lines without one.
     Handed,
     Stand,
+    Water,
     Finish,
     /// What is on sale, and then what the trains need on their way.
     Engines,
@@ -83,6 +84,7 @@ impl Player {
             Step::Start | Step::Turn => {}
             Step::Handed => self.look_at_what_is_handed(),
             Step::Stand => self.send_who_stands(),
+            Step::Water => self.serve_what_is_handed(),
             Step::Finish => self.finish_the_lines(),
             Step::Engines => self.look_at_engines(),
             Step::Serve => self.serve_the_trains(),
@@ -204,7 +206,7 @@ impl Step {
     }
 
     /// Those that come once in a month. A new one goes to the end.
-    const ONCE: [Step; 23] = [
+    const ONCE: [Step; 24] = [
         Step::Start,
         Step::Turn,
         Step::Handed,
@@ -228,6 +230,7 @@ impl Step {
         Step::Money,
         Step::Sell,
         Step::Close,
+        Step::Water,
     ];
 
     /// What it is about, for who decides it; `None` for what orders nothing that stays, and where
@@ -235,7 +238,7 @@ impl Step {
     pub fn area(self, month: &Month) -> Option<Area> {
         Some(match self {
             Step::Stand | Step::Finish | Step::Feed | Step::Move | Step::Renew => Area::Trains,
-            Step::Serve | Step::Idle => Area::Service,
+            Step::Water | Step::Serve | Step::Idle => Area::Service,
             Step::Rights | Step::Offers => Area::Goal,
             Step::Goal(index) if !month.goal.wants.get(index)?.done => Area::Goal,
             Step::Companies | Step::Votes => Area::Companies,
@@ -266,7 +269,7 @@ impl Step {
             Step::Feed => "Trains for your factories",
             Step::Move => "Trains that earn little",
             Step::Renew => "Old locomotives",
-            Step::Serve => "Towers and sheds",
+            Step::Water | Step::Serve => "Towers and sheds",
             Step::Idle => "Idle track and stations",
             Step::Rights => "Rights to build",
             Step::Offers => "What is offered for a line",
@@ -300,7 +303,9 @@ impl Step {
             Step::Feed => "A factory that lacks what it works with makes nothing.",
             Step::Move => "They brought far less than the others in a year: more waits elsewhere.",
             Step::Renew => "The new ones cost less to run, or bring more by being quicker.",
-            Step::Serve => "Trains without water, sand or oil get slow and break down.",
+            Step::Water | Step::Serve => {
+                "Trains without water, sand or oil get slow and break down."
+            }
             Step::Idle => "No train uses it, and its upkeep is paid all the same.",
             Step::Rights => "Nothing can be built there without them.",
             Step::Offers => "What is given for it is worth at least the line.",
@@ -324,7 +329,8 @@ impl Step {
         Some(match self {
             Step::Start | Step::Turn => Step::Engines,
             Step::Handed => Step::Stand,
-            Step::Stand => Step::Finish,
+            Step::Stand => Step::Water,
+            Step::Water => Step::Finish,
             Step::Finish => Step::Engines,
             Step::Engines => Step::Serve,
             Step::Serve => Step::Look,

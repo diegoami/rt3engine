@@ -51,6 +51,27 @@ Lines, further trains, stations at industry and industry stand beside each other
 
 Games were played before, to build it, with seeds 441 to 464, and some forty with seed 465 on states that were changed afterwards, by what was asked for and not by what they showed: those games are played anew.
 
+## What came out
+
+**1 to 3 hold.** 2027-01-02, d055fa24 beside 8b37fe24, 34 maps, seed 465 ([table](together-v1-seed-465.tsv)). Of each map five games were played: the bot alone before the change and with it, and every first choice taken from outside in each of the three settings. **All five end in the same digest, on all 34 maps.** With the large things, at each of the 2,487 questions the bot was made again from its memory and asked as if all later dice fell otherwise, and the question was the same in every field.
+
+| Questions a year | The large things | Everything | What the medal hangs on |
+| --- | ---: | ---: | ---: |
+| the map in the middle | **2.9** | 9.5 | 0.3 |
+| the fewest | 0.5 | 1.5 | 0 |
+| the most, *Russia* | 7.0 | 20.9 | 3.5 |
+| in all 34 games | 2,487 | 7,557 | 498 |
+
+With the large things nine questions in ten are of where a month's money goes. There 2.9 choices stand beside each other in the mean, *wait* among them.
+
+**How long one waits,** on four cores with four games at a time: for the first choice 0.3 s in the middle with the large things, 0.1 s with everything. Nine in ten took no more than 1.1 s on the map in the middle. **The longest was 38 s,** in *Chicago to New York*, and 26 s in *Rhodes Unfinished*. With everything, where such a question is a single step of the bot's own, these are as long: it is its own thinking, and not the other choices.
+
+**How it came to these games.** A first trial, on 9e509984, was stopped for what was asked for meanwhile (how much is asked). 28 of its 34 maps were whole by then, and held. Since then the code was changed three times more, once for a fault, and the trial begun anew each time, so that the numbers here are of one state for all maps.
+
+**4 is a test** (`what_the_player_does_alone_the_bot_never_does`), and holds.
+
+**5 found a fault,** on two of the 34 maps, and it is mended: a No to a month in which a station would be built and a second train sent there brought the program down.
+
 ## Does it cost that the rest of a month's money lies?
 
 A game won together with the large things ended with a silver where the one with *everything* had a gold, and it was thought that the rest of the month's money, after another choice than the bot's, was missing. **Measured before it was decided** (2027-01-02): six maps, seeds 467 and 468, somebody who takes another choice in every fifth question, if there is one beside *wait* ([table](together-rest-of-the-money-v1.tsv)).
