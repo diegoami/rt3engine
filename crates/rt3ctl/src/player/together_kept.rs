@@ -186,7 +186,7 @@ impl Together {
             Some((one[0].as_str()?.to_string(), known))
         });
         let step = &kept["step"];
-        Some(Together {
+        let mut again = Together {
             month,
             step: match step.is_null() {
                 true => None,
@@ -205,6 +205,8 @@ impl Together {
             begun: kept["begun"].as_bool()?,
             learned: kept["learned"].as_bool()?,
             ..Together::of(bot)
-        })
+        };
+        again.tell_whose();
+        Some(again)
     }
 }
