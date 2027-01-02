@@ -249,6 +249,11 @@ impl Chrome {
         self.partner = can;
     }
 
+    /// The bot beside the player is there no more: it is as if they had said that they play alone.
+    pub(crate) fn plays_on_alone(&mut self) {
+        self.who_wanted = Some(Who::Player);
+    }
+
     /// Who is to play from now on, once the player has said so.
     pub fn take_who(&mut self) -> Option<Who> {
         self.who_wanted.take()

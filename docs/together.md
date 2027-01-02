@@ -115,6 +115,10 @@ not taken is forgotten. *Save as* keeps the game without the bot; click *Togethe
 - **The list of kept games** keeps them apart: *together* stands at a game that you played with the bot beside you, and *partly the bot's* at one that you handed to it for a time. Nothing stands at one that you played alone.
 - What the bot offered and what you answered is kept beside the game in `<name>.record`, a text file. It stays on your computer; whoever improves the bot can use it if you give it to them.
 
+## If the bot stops
+
+Should the bot break down, the window says *The bot has stopped. You play on alone.* Your game is kept and goes on. Click **Together** to ask it back.
+
 ## If you would rather not wait
 
 `Esc`, *Options*, *Windows that open by themselves*, **While the bot asks, the game: Goes on**. The plan then comes as a small button at the right, and the clock runs. What

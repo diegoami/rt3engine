@@ -729,6 +729,72 @@ fn the_others_come_one_by_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A partner that is brought down, at once, in the middle of a question or at an answer: the
+/// window says so, the game is kept as it is and goes on, and the player plays it alone.
+#[test]
+fn the_game_goes_on_where_the_bot_is_brought_down() {
+    struct Falls(MadeUp, &'static str);
+    impl Partner for Falls {
+        fn go_on(&mut self, session: &Session) -> Turn {
+            assert!(self.1 != "at once", "brought down by the test");
+            self.0.go_on(session)
+        }
+        fn nudge(&self, id: &Id, nth: usize, nudges: &[Nudge]) -> Result<Choice, Refused> {
+            self.0.nudge(id, nth, nudges)
+        }
+        fn more(&mut self, _: &Id) -> Result<Proposal, Refused> {
+            panic!("brought down by the test, while it looked for more");
+        }
+        fn answer(&mut self, _: &Session, _: &Id, _: Answer) -> Result<Turn, Refused> {
+            panic!("brought down by the test, at an answer");
+        }
+    }
+    for when in ["at once", "more", "answer"] {
+        let Some((mut both, dir)) = both(&format!("falls-{}", when.replace(' ', "-"))) else {
+            return;
+        };
+        let mut made = MadeUp::of(both.window.host.session());
+        if when == "more" {
+            made.later = vec![made.choices[1].clone()];
+        }
+        both.beside = Beside::with(move || Falls(made, when));
+        both.window.chrome.set_plan(None);
+        let digest = both.window.host.session().state_digest();
+        for _ in 0..3_000 {
+            if both.beside.has_stopped() {
+                break;
+            }
+            if when == "answer" && both.asks() {
+                both.take();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            both.poll(Vec::new());
+        }
+        assert!(both.beside.has_stopped(), "{when}");
+        let said = both.window.chrome.banner().expect("it is said");
+        assert_eq!(said, "The bot has stopped. You play on alone.");
+        assert!(both.window.chrome.plan().is_none(), "{when}");
+        // The window lets go of it, as where one says that one plays alone.
+        assert_eq!(both.window.chrome.take_who(), Some(Who::Player));
+        both.window.chrome.play_together(false);
+        assert_eq!(both.window.host.session().state_digest(), digest);
+        // Time goes on, and the game can be opened again as it was kept.
+        both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+        for _ in 0..400 {
+            both.now += 40;
+            let poll = pointer(None, false, 0.0, both.now);
+            both.window.poll(&poll);
+            both.window.read_on(both.now);
+        }
+        assert!(both.window.host.session().month() > 0, "{when}");
+        drop(both);
+        let window = Installed::resume(&dir, WIDTH, HEIGHT).expect("it opens");
+        assert_eq!(window.host.session().state_digest(), digest, "{when}: kept");
+        drop(window);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// The bot itself keeps to who decides, either way round: in a year and a half it does nothing
 /// and asks of nothing where the player does that, and does the other without a word. And what it
 /// builds to look and takes back stands in no log.

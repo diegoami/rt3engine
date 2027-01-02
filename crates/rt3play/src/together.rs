@@ -277,6 +277,8 @@ pub struct Beside {
     /// It can be told how much it asks, and what it was told last.
     levels: bool,
     decided: Option<(Asks, [Decides; 7])>,
+    /// Its thread is gone.
+    stopped: bool,
     /// The orders of the choice that the player took, until the bot has given them.
     taken: Vec<SessionOrder>,
     /// What goes into the record of the game ([`rt3ctl::whose`]).
@@ -350,6 +352,7 @@ impl Beside {
             kept: None,
             levels: P::LEVELS,
             decided: None,
+            stopped: false,
             taken: Vec::new(),
             written: Vec::new(),
         }
@@ -386,6 +389,11 @@ impl Beside {
     /// What is new for the record of the game, once.
     pub fn take_written(&mut self) -> Vec<String> {
         std::mem::take(&mut self.written)
+    }
+
+    /// Whether it came to an end that nobody asked for.
+    pub fn has_stopped(&self) -> bool {
+        self.stopped
     }
 
     /// Whether a change is being reckoned.
@@ -430,8 +438,15 @@ impl Beside {
             Ok(Told::Choice(nth, choice)) => self.take_choice(nth, *choice, chrome, host, now_ms),
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => {
-                if self.waits {
+                // Its thread is gone, whatever brought it down: the game is the player's, and is
+                // kept as it is. Asked for again the bot begins anew.
+                if !std::mem::replace(&mut self.stopped, true) {
+                    eprintln!("rt3play: the bot beside the player has stopped");
+                    if let Err(why) = host.save() {
+                        eprintln!("rt3play: {why}");
+                    }
                     chrome.announce_news("The bot has stopped. You play on alone.", now_ms);
+                    chrome.plays_on_alone();
                 }
                 self.waits = false;
                 self.show(None, chrome, host);

@@ -1429,14 +1429,17 @@ fn play_in(
         );
         match chrome.take_who() {
             Some(Who::Player) => {
-                beside = None;
+                let stopped = beside.take().is_some_and(|one| one.has_stopped());
                 if let Some(pair) = pair {
                     pair.keep_beside(None);
                     pair.write_down(&[whose::beside(host.session(), false)], &host);
                 }
                 chrome.play_together(false);
                 host.show_planned(Vec::new(), None);
-                chrome.announce("You play alone", poll.t_ms);
+                // Where the bot stopped by itself that is said already.
+                if !stopped {
+                    chrome.announce("You play alone", poll.t_ms);
+                }
             }
             Some(Who::Together) if beside.is_none() => {
                 match Beside::of_the_bot(host.session(), None) {
