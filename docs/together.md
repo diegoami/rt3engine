@@ -83,6 +83,8 @@ What it does not ask, it does by itself, and tells you.
 
 On a large map it can take half a minute. The clock stands meanwhile, and you can move the map and look at everything. After a second the window says how long it has thought, with a button **Play on without it this month**: the clock runs, you decide, and on the first of the next month the bot is there again. What it thought of is dropped; what you refused before it still knows, also if you close the game in such a month.
 
+When the bot builds nothing for long because it saves for the medal, it says so once a year, in the corner and in the log.
+
 What you take is built at once, and stands on the map while the bot thinks about the next question. The button is there then too.
 
 ## Who decides what
@@ -103,7 +105,7 @@ On the same page, **One by one** leads further. For each of seven areas you can 
 - **Ask me:** it proposes, and you choose, as far as it asks at all. So it is at first for all but the service.
 - **I do:** the bot does nothing there, and does not ask.
 
-It holds from the next question on, and in your next game too. What the map itself asks is always yours to answer.
+It holds from the next question on, and in your next game too. What the map itself asks is always yours to answer, also in a month that you left to the bot. The bot does not weigh those answers: none has its star, and none is chosen for you. Click one, read what there is to know of it, and then **Answer this**.
 
 ## What it never does
 

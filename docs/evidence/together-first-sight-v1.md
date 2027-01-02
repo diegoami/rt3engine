@@ -28,7 +28,7 @@ and 44 *something new* until 1915. On *Very fast*, without reading, the 29 years
 
 ## Left, by weight
 
-**For the bot and its words (Track A):**
+**For the bot and its words (Track A):** all eight were mended on the same day, and stand here as they were seen. An answer to the map has no star now, and none is chosen beforehand.
 
 1. **What a loan is for.** *Borrow $500K, for a train from San Antonio to Austin. Buy the oil well near Nacogdoches*: that train is not among what is done. January 1889, December 1890 and at least four times more. It reads as an error, or as a trick.
 2. **A question of the map that costs $2.5M.** January 1895: Mexico's rights for $50K, with a penalty of $2.5 million if Monterrey is not joined in five years. The bot's star stands at *Sure*, and the reason is *What the bot answers where it knows no better*. Who follows the star takes a risk that nobody told them of. Without a reckoning there should be no star, and the words should say that the bot does not weigh it.

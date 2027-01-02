@@ -128,6 +128,9 @@ enum Told {
 /// How the question is called where all of a month's money goes by one answer.
 const MONTHS_MONEY: &str = "Where to put this month";
 
+/// So the bot's word begins that it saves for the medal, among what it did.
+const SAVES: &str = "The bot keeps money together";
+
 /// What is paid back in more years than these is no good business.
 const LATE: f64 = 15.0;
 
@@ -667,7 +670,13 @@ impl Beside {
             let line = whose::gave(host.session(), &whose, &turn.did);
             self.written.push(line);
         }
-        self.did.extend(turn.did);
+        // What it only says is no deed: it stands in the corner, and in the log.
+        let (says, did): (Vec<_>, Vec<_>) =
+            (turn.did.into_iter()).partition(|words| words.starts_with(SAVES));
+        for words in says {
+            host.say_in_log(&words);
+        }
+        self.did.extend(did);
         // All of its orders are in the game now.
         let _ = self.ask.send(Ask::Keep);
         self.orders = host.session().orders().len();
@@ -680,7 +689,13 @@ impl Beside {
         if open.is_some() {
             self.nth += 1;
         }
-        if let (true, Some(open)) = (self.takes_all, &open) {
+        // What the map asks is the player's to answer in a month that is the bot's too.
+        let of_the_map = |open: &Open| {
+            let mut all = open.proposal.choices.iter();
+            all.any(|one| matches!(one.kind, Kind::Answer(_)))
+        };
+        let left = self.takes_all && !open.as_ref().is_some_and(of_the_map);
+        if let (true, Some(open)) = (left, &open) {
             let id = open.proposal.id.clone();
             self.did
                 .extend(open.proposal.choices.first().map(|one| one.words.clone()));
@@ -944,7 +959,8 @@ impl Beside {
                 before: figures(first).filter(|_| changed),
                 medal: now.medal.clone().unwrap_or_default(),
                 why: now.why.clone(),
-                of_the_bot: nth == 0,
+                // It weighs no answer to the map, and has none of its own.
+                of_the_bot: nth == 0 && !matches!(now.kind, Kind::Answer(_)),
                 answers: matches!(now.kind, Kind::Answer(_)),
                 train: now.train.as_ref().map(|train| {
                     let title = host.engine_title(&train.locomotive);
