@@ -246,6 +246,19 @@ impl Step {
         })
     }
 
+    /// Whether it is one of those in which the month's money is spent, which follow each other.
+    pub fn takes_money(self) -> bool {
+        matches!(
+            self,
+            Step::Borrow | Step::Grow(_) | Step::Second | Step::Wire | Step::Industry(_)
+        )
+    }
+
+    /// Whether other things can be done in its place.
+    pub fn has_choices(self) -> bool {
+        matches!(self, Step::Grow(_) | Step::Industry(_))
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Step::Stand => "Trains that stand",

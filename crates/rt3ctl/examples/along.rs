@@ -9,6 +9,8 @@
 //!   along MAP SEED person   takes, changes, refuses and waits as the numbers fall, and gives
 //!                           orders of its own in between
 //!
+//! ALONG_ASKS=large|everything|medal says how much is asked, the large things where it is not set.
+//!
 //! Every order has to be taken by the game, and the bot's own copy has to be that game. Says the
 //! digest at the end, how often each area was asked about, how many choices there were, and how
 //! long a proposal took (`docs/evidence/together-v1.md`).
@@ -17,7 +19,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use engine::session::{Outcome, Session, SessionOrder};
-use rt3ctl::player::together::{Answer, Kind, Nudge, Proposal, Refused, Together, Turn};
+use rt3ctl::player::together::{Answer, Asks, Kind, Nudge, Proposal, Refused, Together, Turn};
 use serde_json::json;
 
 /// Numbers that fall the same every time.
@@ -35,6 +37,7 @@ impl Dice {
 #[derive(Default)]
 struct Told {
     waits: Vec<f64>,
+    wholes: Vec<f64>,
     asked: BTreeMap<String, Vec<usize>>,
     kinds: BTreeMap<String, usize>,
     answers: BTreeMap<&'static str, usize>,
@@ -68,7 +71,7 @@ fn answer(bot: &Together, asked: &Proposal, dice: &mut Dice, told: &mut Told) ->
     match dice.below(20) {
         0..8 => say("first", Answer::Take(0)),
         8..11 => say("another", Answer::Take(dice.below(count))),
-        11..13 => say("wait", Answer::Take(count - 1)),
+        11..13 => say("wait", Answer::Take(1)),
         13..15 => say("no", Answer::No),
         _ => {
             let choice = dice.below(count);
@@ -190,6 +193,11 @@ fn main() {
     let mut dice = Dice(seed * 7_919 + 1);
     let mut told = Told::default();
     let mut bot = Together::begin(&game).expect("the bot can play it");
+    bot.asks(match std::env::var("ALONG_ASKS").as_deref() {
+        Ok("everything") => Asks::Everything,
+        Ok("medal") => Asks::TheMedal,
+        _ => Asks::LargeThings,
+    });
     let month = u64::from(game.rules().ticks_per_month);
     let tells = std::env::var_os("ALONG_TELL").is_some();
     let mut own = 0;
@@ -207,16 +215,20 @@ fn main() {
         let mut asked_now = false;
         while let Some(asked) = turn.proposal.take() {
             asked_now = true;
+            // The first choice stands; the others come one by one.
+            told.waits.push(wait);
+            let since = Instant::now();
+            let asked = bot.whole(asked);
+            told.wholes.push(wait + since.elapsed().as_secs_f64());
             if tells {
                 tell(&asked, &game, wait);
             }
-            told.waits.push(wait);
             if how == "kept" {
                 let kept = serde_json::from_str(&bot.keep().to_string()).expect("just written");
                 bot = Together::again(&game, &kept).expect("its own memory");
                 let again = bot.go_on(&game);
                 assert!(again.orders.is_empty(), "{:?}", again.orders);
-                let again = again.proposal;
+                let again = again.proposal.map(|one| bot.whole(one));
                 if again.as_ref() != Some(&asked) {
                     panic!(
                         "asked again on {:?}: {again:#?}\nand not {asked:#?}",
@@ -246,7 +258,7 @@ fn main() {
                 let (again, there) = engine::with_other_dice(seed ^ 0x5eed_4a11, || {
                     let mut again = Together::again(&game, &kept).expect("its own memory");
                     let turn = again.go_on(&game);
-                    (turn.proposal, changed(&again))
+                    (turn.proposal.map(|one| again.whole(one)), changed(&again))
                 });
                 if again.as_ref() != Some(&asked) || here != there {
                     panic!(
@@ -309,6 +321,7 @@ fn main() {
         .map(|byte| format!("{byte:02x}"))
         .concat();
     told.waits.sort_by(f64::total_cmp);
+    told.wholes.sort_by(f64::total_cmp);
     told.nudge_waits.sort_by(f64::total_cmp);
     let part_of = |all: &[f64], part: f64| {
         let nth = (all.len() as f64 * part) as usize;
@@ -330,6 +343,7 @@ fn main() {
             "months_asked": told.months_asked, "asked": asked, "kinds": told.kinds,
             "answers": told.answers, "nudges": told.nudges, "own": own,
             "wait_median": at(0.5), "wait_nine_of_ten": at(0.9), "wait_longest": at(1.0),
+            "whole_median": part_of(&told.wholes, 0.5), "whole_longest": part_of(&told.wholes, 1.0),
             "nudge_median": nudge(0.5), "nudge_nine_of_ten": nudge(0.9), "nudge_longest": nudge(1.0),
             "waits": told.waits.len(), "seconds": begun.elapsed().as_secs_f64(),
         })
