@@ -2150,6 +2150,10 @@ impl Chrome {
 
     /// The words that say what to do next, where they name a town to go to.
     fn next_words(&self) -> Option<Placed> {
+        // What the bot is there for names no town to go to.
+        if self.plan_hint().or(self.together_hint(false)).is_some() {
+            return None;
+        }
         self.next_town
             .as_ref()
             .filter(|_| self.watching.is_none())?;

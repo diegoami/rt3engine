@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 use client_core::Tool;
+use engine::money::Deal;
 use engine::session::{ScenarioDate, Session, SessionOrder};
 use rt3ctl::player;
 use rt3ctl::player::together::{
@@ -644,6 +645,8 @@ impl Beside {
             // What was taken comes first, with what the bot built to look among it.
             let of_the_choice = self.taken.iter().position(|one| *one == order);
             let done = host.obey(order);
+            // Read at once: a train that is bought is known by being the last.
+            host.read_log();
             if host.session().orders().len() > known + whose.len() {
                 whose.push(match of_the_choice {
                     Some(nth) => {
@@ -907,17 +910,32 @@ impl Beside {
                 lines: now.lines.clone(),
                 waits: now.kind == Kind::Wait,
                 lead: match (nth, now.kind) {
-                    (_, Kind::Wait) => "",
-                    (0, _) if of_the_month && now.lines.len() > 1 => "All of this:",
+                    (_, Kind::Wait) => String::new(),
+                    (0, _) if of_the_month && now.lines.len() > 1 => match borrowed(now, session) {
+                        Some(sum) => format!("All of this, with {} borrowed:", money(sum)),
+                        None => "All of this:".to_string(),
+                    },
                     (1.., _) if of_the_month => {
-                        "This alone: no more of this month's money is spent."
+                        "This alone: no more of this month's money is spent.".to_string()
                     }
-                    _ => "",
-                }
-                .to_string(),
+                    // A loan by itself: what comes in, and what it takes each year.
+                    _ if now.price < 0.0 && borrowed(now, session).is_some() => {
+                        let yearly = now.a_year.map(|sum| money(-sum)).unwrap_or_default();
+                        let now = money(-now.price);
+                        format!("You get {now} now, and pay {yearly} of interest each year.")
+                    }
+                    _ => String::new(),
+                },
                 reckons,
                 figures: figures(now),
                 late: now.years_back.is_some_and(|years| years > left),
+                late_why: match (now.years_back.filter(|years| *years > left), last) {
+                    (Some(_), Some(last)) if left < LATE => {
+                        format!("It is not paid back before {last}, when the game is decided.")
+                    }
+                    (Some(_), _) => "It takes long to be paid back.".to_string(),
+                    (None, _) => String::new(),
+                },
                 before: figures(first).filter(|_| changed),
                 medal: now.medal.clone().unwrap_or_default(),
                 why: now.why.clone(),
@@ -928,14 +946,10 @@ impl Beside {
                     let (name, cars) = (train.locomotive.clone(), cars_of(train));
                     (name, title, cars, train.trains)
                 }),
-                building: {
-                    let bought = now.place.and_then(|at| host.works_named(at));
-                    let bought = bought.or_else(|| {
-                        let label = now.industry.as_ref()?;
-                        Some([label.replace(' ', ""), label.clone()])
-                    });
-                    bought.filter(|_| now.industry.is_some())
-                },
+                building: now.industry.as_ref().map(|label| {
+                    let model = host.model_of_works(label).unwrap_or_default();
+                    [model, label.clone()]
+                }),
                 knobs: knobs.collect(),
             })
         });
@@ -1024,6 +1038,17 @@ fn figures(choice: &Choice) -> Option<[String; 3]> {
         }),
         years,
     ])
+}
+
+/// What a choice borrows.
+fn borrowed(choice: &Choice, session: &Session) -> Option<f64> {
+    let bond = |one: &&SessionOrder| matches!(one, SessionOrder::Deal(Deal::IssueBond));
+    let many = choice.orders.iter().filter(bond).count();
+    let sum = session
+        .quote(Deal::IssueBond)
+        .ok()
+        .map(|bond| bond.sum as f64);
+    sum.map(|sum| sum * many as f64).filter(|_| many > 0)
 }
 
 /// What a choice would build, by its own orders.

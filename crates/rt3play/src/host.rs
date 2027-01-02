@@ -2928,13 +2928,6 @@ impl SessionHost {
         })
     }
 
-    /// The model of the industry that stands there, and what it is called.
-    pub(crate) fn works_named(&self, at: WorldPoint) -> Option<[String; 2]> {
-        let all = self.session.industries().into_iter();
-        let near = all.min_by(|a, b| distance(a.at, at).total_cmp(&distance(b.at, at)))?;
-        (distance(near.at, at) < 50.0).then_some([near.kind, near.label])
-    }
-
     /// How many ticks the month still has.
     pub(crate) fn left_of_the_month(&self) -> u64 {
         let month = u64::from(self.session.rules().ticks_per_month);

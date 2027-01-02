@@ -41,8 +41,8 @@ Then you can:
   track, the other town. The figures follow after a moment, and the line above them keeps what the bot had.
 - **I do it myself.** You get the tool for it, and the bot waits until you click *Go on*. It then looks at what you built and goes on from there. You can build
   like that at any time, whatever it asks.
-- **None of these.** The bot leaves them alone for some time, and says until when. *Wait* is milder: it may ask again next month.
-- **Take all this month.** The bot decides the rest of the month. It asks once more, for nobody knows yet what that costs; it can be all the money there is.
+- **No, not before ...** None of these: the bot leaves them alone until the month that stands on the button. *Wait* is milder: it may ask again next month.
+- **Let it decide this month.** The bot decides this and the rest of the month. It asks once more, for nobody knows yet what that costs; it can be all the money there is.
 - **Look at the map.** The panel becomes a small button, nothing is decided, and the clock waits.
 
 What the map itself asks comes in the same panel, and has to be answered.
@@ -55,11 +55,11 @@ What the map itself asks comes in the same panel, and has to be answered.
 | `Enter` | Takes the one in hand, once you have chosen it. If you have chosen nothing yet, the first `Enter` buys nothing |
 | `C` | Change |
 | `O` | I do it myself |
-| `X` | None of these |
+| `X` | No to all of these |
 | `J` | Go on, after you did something yourself |
 | `Esc` | Look at the map; once more opens the menu |
 
-*Take all this month* has no key, for it can be dear.
+*Let it decide this month* has no key, for it can be dear.
 
 ## What it does by itself
 

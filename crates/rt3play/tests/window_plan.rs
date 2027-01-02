@@ -1274,7 +1274,7 @@ fn the_keys_answer_and_nothing_is_bought_by_accident() {
     shot(&mut both.window, "wired-sure");
     both.click(Control::Plan(PlanDo::Show(0)));
     let label = both.window.chrome.label_of(all).expect("shown");
-    assert_eq!(label, "Take all this month");
+    assert_eq!(label, "Let it decide this month");
     both.poll(vec![HostKey::Plan(PlanKey::None)]);
     both.until("it is done", |both| both.window.chrome.plan().is_none());
     let said = both.window.chrome.banner().expect("until when");
@@ -1717,6 +1717,18 @@ fn a_scenario_is_won_together_with_the_bot() {
         assert_eq!(told("A station at"), Some("By you."));
         let taken = log.events().iter().filter_map(|one| log.whose(one));
         assert!(taken.filter(|one| one.starts_with("Proposed")).count() > 20);
+        // Each train was told by its own number as it was bought, also where several were at once.
+        let bought = log.events().iter().filter_map(|one| {
+            let (train, rest) = one.words.split_once(" is bought")?;
+            train.starts_with("Train ").then_some((train, rest))
+        });
+        let bought: Vec<(&str, &str)> = bought.collect();
+        let each: std::collections::BTreeSet<_> = bought.iter().map(|one| one.0).collect();
+        assert_eq!(each.len(), bought.len(), "{bought:?}");
+        assert!(
+            bought.iter().all(|one| one.1.starts_with(", from ")),
+            "{bought:?}"
+        );
         // A train that arrives was ordered by nobody.
         let arrives = log
             .events()

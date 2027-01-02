@@ -79,8 +79,9 @@ pub struct PlanOption {
     pub figures: Option<[String; 3]>,
     /// The same as it was before it was changed.
     pub before: Option<[String; 3]>,
-    /// It is paid back late, or not before the game is decided.
+    /// It is paid back late, or not before the game is decided, and that in words.
     pub late: bool,
+    pub late_why: String,
     /// What it does for the medal.
     pub medal: String,
     pub why: String,
@@ -390,7 +391,7 @@ impl Chrome {
         (what == PlanDo::None).then(|| {
             let words =
                 format!("The bot thinks on without them, and not again before {until}. (X)");
-            ("None of these".to_string(), words)
+            ("No to all of these".to_string(), words)
         })
     }
 
@@ -398,6 +399,17 @@ impl Chrome {
     pub(super) fn plan_hint(&self) -> Option<String> {
         self.plan.as_ref().filter(|_| !self.plan_desk.mine)?;
         Some("The bot asks. Take one of these, or play yourself.".to_string())
+    }
+
+    /// The same while it asks nothing: what somebody who plays alone is advised to do is the
+    /// bot's, and would send the player after it.
+    pub(super) fn together_hint(&self, paused: bool) -> Option<String> {
+        let beside = self.together && !self.without && !self.plan_desk.mine;
+        let words = match paused {
+            true => "Next: start the clock. Click a lamp, or press P.",
+            false => "The bot sees to the trains, and asks you when something large comes.",
+        };
+        beside.then(|| words.to_string())
     }
 
     /// Does what can be done here; the rest is for who asks.
@@ -685,9 +697,10 @@ impl Chrome {
         y = card.y + gap / 2;
         let mut picture = None;
         if pictured && (one.train.is_some() || one.building.is_some()) {
-            let high = match one.building {
-                Some(_) => self.art(86.0),
-                None => self.art(44.0),
+            let painted = |[model, _]: &[String; 2]| self.skin.own_building(model).is_some();
+            let high = match (&one.building, &one.train) {
+                (Some(own), None) if painted(own) => self.art(86.0),
+                _ => self.art(44.0),
             };
             picture = Some(Rect {
                 x: left,
@@ -706,7 +719,11 @@ impl Chrome {
             let hangs = one.lines.iter().map(|told| (told, INK, true));
             let all = (std::iter::once((&one.lead, NOTE, false)).chain(hangs))
                 .chain(cut.then_some((&one.full, MUTED, false)))
-                .chain([(&one.medal, NOTE, false), (&one.why, INK, false)]);
+                .chain([
+                    (&one.medal, NOTE, false),
+                    (&one.late_why, paint::REFUSED, false),
+                ])
+                .chain([(&one.why, INK, false)]);
             let all: Vec<_> = all.filter(|(told, ..)| !told.is_empty()).collect();
             let wrap = |w: i64| {
                 let mut lines = Vec::new();
@@ -786,7 +803,7 @@ impl Chrome {
             false => "Change",
         };
         let own: &[(PlanDo, &str)] = match (one.figures.is_some(), one.knobs.is_empty()) {
-            (false, _) if asks => &[(PlanDo::Take, "Answer so")],
+            (false, _) if asks => &[(PlanDo::Take, "Answer this")],
             (false, _) => &[(PlanDo::Take, "Wait")],
             (true, true) => &[
                 (PlanDo::Take, "Take it"),
@@ -809,13 +826,19 @@ impl Chrome {
         let mut x = left;
         let all = match self.plan_desk.sure {
             true => format!("Yes, all: up to {}", plan.cash),
-            false => "Take all this month".to_string(),
+            false => "Let it decide this month".to_string(),
         };
         let all = (PlanDo::TakeAll, all.as_str());
+        // How long a No holds sets it apart from waiting.
+        let no = plan.no_until.as_ref().and_then(|until| {
+            let (month, year) = until.split_once(' ')?;
+            Some(format!("No, not before {} {year}", month.get(..3)?))
+        });
+        let no = no.unwrap_or_else(|| "None of these".to_string());
         // A question has to be answered.
         let foot: &[(PlanDo, &str)] = match asks {
             true => &[all],
-            false => &[(PlanDo::None, "None of these"), all],
+            false => &[(PlanDo::None, no.as_str()), all],
         };
         for (what, label) in foot.iter().copied() {
             let placed = button(what, label, x, y);
@@ -987,7 +1010,7 @@ impl Chrome {
     /// What stands over the yearly figures. They are a forecast, and that is said where the
     /// options' names leave room for it.
     fn yearly_head(&self, row: Rect) -> &'static str {
-        const HOPES: &str = "hopes a year";
+        const HOPES: &str = "may earn a year";
         let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
         let first = self.ends_with(row, HOPES)[0];
         let names = self.plan.iter().flat_map(|plan| &plan.options);
@@ -1009,7 +1032,7 @@ impl Chrome {
         let wide = |words: &str| self.skin.width(&self.board, Face::Body, words);
         let gap = self.art(18.0);
         let last = row.right() - self.art(10.0);
-        let second = last - wide("10 years") - gap;
+        let second = last - wide("10 years").max(wide("paid back")) - gap;
         [
             second - wide("$1,888K").max(wide(yearly)) - gap,
             second,
@@ -1154,7 +1177,7 @@ impl Chrome {
             if let Some(row) = parts.rows.iter().find(|row| row.h > 0) {
                 let asks = plan.options.iter().any(|one| one.answers);
                 let yearly = self.yearly_head(*row);
-                let heads = ["costs", yearly, "paid in"];
+                let heads = ["costs", yearly, "paid back"];
                 let heads = heads.into_iter().zip(self.figure_ends(*row));
                 let heads: Vec<_> = heads.filter(|_| !asks).collect();
                 if !asks {
@@ -1307,9 +1330,12 @@ impl Chrome {
                 r.right(),
             );
         };
-        if let Some([model, label]) = &one.building {
-            let w = r.h * 4 / 3;
-            if let Some(painting) = self.skin.building(model) {
+        // With a train there is no room for both, and the words say where it goes.
+        let building = one.building.as_ref().filter(|_| one.train.is_none());
+        if let Some([model, label]) = building {
+            let painting = self.skin.own_building(model);
+            let w = if painting.is_some() { r.h * 4 / 3 } else { 0 };
+            if let Some(painting) = painting {
                 let place = [r.x, r.y, w, r.h];
                 self.skin.middle_of(frame, (&painting, 0), place, 4.0 / 3.0);
                 paint::edge(frame, Rect { w, ..r }, WOOD_EDGE);
@@ -1317,7 +1343,7 @@ impl Chrome {
             write(
                 frame,
                 label,
-                r.x + w + self.art(12.0),
+                r.x + if w > 0 { w + self.art(12.0) } else { 0 },
                 r.y + (r.h - line) / 2,
             );
         }
@@ -1340,7 +1366,7 @@ impl Chrome {
         let long: i64 = all.iter().map(|(_, (w, _))| w).sum();
         let scale = (r.h as f64 / high as f64)
             .min(r.w as f64 * 0.55 / long.max(1) as f64)
-            .clamp(1.0, 2.0);
+            .clamp(0.6, 2.0);
         let mut x = r.x;
         for ((bag, place), (w, h)) in all {
             let [w, h] = [w, h].map(|size| (size as f64 * scale).round() as i64);

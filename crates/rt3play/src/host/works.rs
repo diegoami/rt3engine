@@ -697,6 +697,14 @@ impl SessionHost {
         self.look_at_industry(Some(works));
     }
 
+    /// The model of a kind of industry, by what it is called, for its painting.
+    pub(crate) fn model_of_works(&self, label: &str) -> Option<String> {
+        let rules = self.session.industry_rules()?;
+        let all = self.session.industries().into_iter();
+        let kind = all.into_iter().find(|one| one.label == label)?.kind;
+        rules.get(&kind).map(|kind| kind.model.clone())
+    }
+
     /// The types on the station pane's list.
     pub(super) fn industry_rows(&self) -> Vec<IndustryRow> {
         if self.core.tool() != Tool::Station {

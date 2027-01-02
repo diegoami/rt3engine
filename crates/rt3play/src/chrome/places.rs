@@ -1344,7 +1344,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             ),
             PlanDo::Less(_) | PlanDo::More(_) => ("Another one", "The figures follow at once."),
             PlanDo::None => (
-                "None of these",
+                "No to all of these",
                 "The bot leaves them alone and thinks on from there. (X)",
             ),
             PlanDo::Myself => (
@@ -1352,7 +1352,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "Gives you the tool for it with the towns set. The bot waits until Go on.",
             ),
             PlanDo::TakeAll => (
-                "Take all this month",
+                "Let it decide this month",
                 "The bot decides the rest of this month by itself.",
             ),
             PlanDo::GoOn => ("Go on", "The bot looks at the railway again and plays on. (J)"),

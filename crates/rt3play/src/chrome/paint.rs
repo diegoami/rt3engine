@@ -896,7 +896,11 @@ impl Chrome {
             both.find(|words| self.skin.width(&self.board, Face::Body, words) <= right - left);
         let words = words.unwrap_or_else(|| next.clone());
         // While the bot asks, that is what to do next.
-        let words = self.plan_hint().unwrap_or(words);
+        let hint = self.plan_hint();
+        // Once the game is decided that is what there is to say.
+        let advises = next.starts_with("Next:") || next.starts_with("Your trains are at work");
+        let hint = hint.or_else(|| self.together_hint(state.paused).filter(|_| advises));
+        let words = hint.unwrap_or(words);
         let (face, lines) = self.next_lines(&words);
         let line = self.skin.line(&self.board, face);
         let mut y = (self.viewport.y - line * lines.len() as i64) / 2;
@@ -2384,6 +2388,10 @@ impl Chrome {
                     (true, None) if !state.trains.is_empty() => {
                         format!("You have {cash}, and your trains earn from the first day.")
                     }
+                    (true, None) if self.partner && self.width >= super::WIDE_ENOUGH => format!(
+                        "You have {cash}. New here? Click Together at the top: the bot proposes, \
+                         and you choose."
+                    ),
                     (true, None) => format!(
                         "You have {cash}. Join two near towns first, and let a train earn the rest."
                     ),

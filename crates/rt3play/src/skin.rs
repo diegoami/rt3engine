@@ -776,6 +776,13 @@ impl Skin {
         own.or_else(|| Some("2DDefaultBuilding.imb".to_string()).filter(known))
     }
 
+    /// The same where the building has a painting of its own, and not the one for all others.
+    pub fn own_building(&self, model: &str) -> Option<String> {
+        let own = self.building(model)?;
+        own.eq_ignore_ascii_case(&format!("2D{model}.imb"))
+            .then_some(own)
+    }
+
     /// Draws an image as high as a place, so wide as it then is, and of that the middle that
     /// the place has room for. `false` as [`Skin::image`].
     pub fn middle_of(
