@@ -114,6 +114,7 @@ impl Together {
             "year": self.year,
             "handed": self.handed,
             "begun": self.begun,
+            "saves": self.saves,
             "learned": self.learned,
         })
     }
@@ -203,6 +204,7 @@ impl Together {
             year: i32::try_from(kept["year"].as_i64()?).ok()?,
             handed: kept["handed"].as_bool()?,
             begun: kept["begun"].as_bool()?,
+            saves: months(&kept["saves"]),
             learned: kept["learned"].as_bool()?,
             ..Together::of(bot)
         };
