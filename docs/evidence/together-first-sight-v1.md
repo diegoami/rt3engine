@@ -41,8 +41,8 @@ and 44 *something new* until 1915. On *Very fast*, without reading, the 29 years
 
 **For the window:**
 
-9. **Nothing on the start screen says that one can play with the bot,** and the scenario that stands there first, *Go West!*, is one that it cannot play: the button is missing without a word.
-10. **As many other windows as questions.** A new locomotive and a new kind of industry open a sheet each; while the bot buys the trains these could be lines in the corner. *Options* has the switches; the question is how they stand at first when one plays together.
+9. Mended on the same day: the start screen has *Play with the bot: no* or *yes*, and at *Go West!* and *War Effort* that the bot cannot play them.
+10. Mended on the same day: new locomotives and industries are a line in the corner while the bot is beside the player, and a click opens the window.
 11. After the first yes nothing moves until one starts the clock. It is said at the top, in small letters.
 12. The card of an industry under the pointer lies half under the panel when the view moves there.
 13. *A test won gold, on an easier level* on the start screen: words of ours. A player wants to know whether the scenario can be won.

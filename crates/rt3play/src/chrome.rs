@@ -481,6 +481,8 @@ pub enum Control {
     /// Opens the company's money or the player's, from the strip; turns to another page of
     /// it, closes it, and scrolls its buttons.
     Bank(BankPage),
+    /// Opens the window of something new that the corner tells, by its place there.
+    SeeNew(usize),
     /// What is done in the plan of the month.
     Plan(PlanDo),
     /// Who plays from now on.
@@ -600,6 +602,7 @@ impl Control {
                 chrome.open_cargo(None);
                 chrome.open_bank(Some(page));
             }
+            Control::SeeNew(nth) => chrome.see_new(nth),
             Control::Plan(what) => chrome.do_in_plan(what, now_ms),
             // Who plays together already sets how.
             Control::Who(Who::Together) if chrome.together => chrome.turn_deciding(),
@@ -1611,6 +1614,8 @@ pub struct Chrome {
     /// The bar of a window that watches.
     /// What is new and was not told yet.
     novelties: VecDeque<Novelty>,
+    /// What is new and is only told in the corner, since when: a click opens its window.
+    told: VecDeque<(Novelty, u64)>,
     watching: Option<Watching>,
     /// Whether one who watches has the objective's pane open. Else the strip is one line of
     /// what is asked for, and the world has its room.
@@ -1852,6 +1857,7 @@ impl Chrome {
             rested: None,
             tip: false,
             novelties: VecDeque::new(),
+            told: VecDeque::new(),
             watching: None,
             unfolded: false,
             bare: false,
@@ -2221,6 +2227,7 @@ impl Chrome {
         placed.extend(self.watch_buttons());
         placed.extend(self.log_buttons());
         placed.extend(self.plan_buttons());
+        placed.extend(self.told_buttons());
         placed
     }
 
@@ -2703,6 +2710,7 @@ impl Chrome {
 
     /// Takes a banner down once its time is over.
     pub fn tick(&mut self, now_ms: u64) {
+        self.forget_told(now_ms);
         if self.banner.as_ref().is_some_and(|(_, end)| now_ms >= *end) {
             self.banner = None;
         }

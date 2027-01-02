@@ -387,6 +387,8 @@ impl Chrome {
         let log = self.book.log.borrow();
         let note = self.corner_rect();
         let mut y = note.map_or(v.y + pad, |note| note.bottom() + pad / 2);
+        let told = self.told_lines();
+        y = told.last().map_or(y, |(_, line)| line.bottom());
         // Beside the open log there is less room.
         let end = self.log_rect().map_or(v.right(), |panel| panel.x);
         let room = (v.w * 3 / 5).min(end - v.x - 2 * pad);
@@ -395,6 +397,10 @@ impl Chrome {
             let Some(event) = log.events().get(*index).filter(|one| !one.words.is_empty()) else {
                 continue;
             };
+            // That stands over it already, to be clicked.
+            if !told.is_empty() && event.words.starts_with("New locomotive") {
+                continue;
+            }
             let words = self.cut(&event.words, room);
             let line = Rect {
                 x: v.x + pad,
@@ -417,10 +423,14 @@ impl Chrome {
     pub fn corner_rects(&self) -> Vec<Rect> {
         let lines = self.latest_lines().into_iter();
         let lines = lines.map(|(.., line)| line);
-        self.corner_rect().into_iter().chain(lines).collect()
+        let told = self.told_lines().into_iter().map(|(_, line)| line);
+        (self.corner_rect().into_iter().chain(told))
+            .chain(lines)
+            .collect()
     }
 
     pub(super) fn draw_latest(&self, frame: &mut Frame) {
+        self.draw_told(frame);
         let pad = self.art(14.0);
         for (came, words, ink, line) in self.latest_lines() {
             let share = self.fades(came) as u32;

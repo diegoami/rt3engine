@@ -201,6 +201,9 @@ pub struct Options {
     /// A window tells of a new locomotive, of a new kind of industry, and of industry that
     /// works in another way; else a line in the corner does.
     pub new_engines: bool,
+    /// The same while the bot sits beside the player, which buys the trains: of a locomotive and
+    /// of industry.
+    pub new_together: bool,
     /// The ledger opens as a year ends.
     pub yearly_ledger: bool,
     pub new_industry: bool,
@@ -277,6 +280,7 @@ impl Default for Options {
             music: 100,
             edge: true,
             new_engines: true,
+            new_together: false,
             yearly_ledger: true,
             new_industry: true,
             new_recipes: true,
@@ -317,6 +321,7 @@ impl Options {
                 }
                 "edge" => options.edge = value != "still",
                 "new-locomotive" => options.new_engines = value != "line",
+                "new-together" => options.new_together = value == "window",
                 "yearly-ledger" => options.yearly_ledger = value != "stays-shut",
                 "new-industry" => options.new_industry = value != "line",
                 "new-recipes" => options.new_recipes = value != "line",
@@ -368,7 +373,7 @@ impl Options {
         let speed = SPEEDS.iter().find(|one| one.0 == self.speed);
         let window = |opens: bool| if opens { "window" } else { "line" };
         format!(
-            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\nplan {}\nbot-asks {}\nbot-decides {}\n",
+            "event-lines {}\nspeed {}\nframe-times {}\npanel-size {}\nlight {}\nnight {}\nweather {}\nhide-trees {}\nmusic {}\nsounds {}\nspeech {}\nedge {}\nnew-locomotive {}\nnew-industry {}\nnew-recipes {}\nspeed-record {}\nyearly-ledger {}\nplan {}\nbot-asks {}\nbot-decides {}\nnew-together {}\n",
             lines.expect("one").1,
             speed.expect("one").1,
             if self.times { "yes" } else { "no" },
@@ -398,7 +403,8 @@ impl Options {
             },
             if self.plan_waits { "waits" } else { "stops" },
             self.asks.word(),
-            self.decides.map(Decides::word).join(" ")
+            self.decides.map(Decides::word).join(" "),
+            window(self.new_together)
         )
     }
 }
@@ -458,6 +464,7 @@ mod tests {
             music: 30,
             edge: false,
             new_engines: false,
+            new_together: true,
             yearly_ledger: false,
             new_industry: false,
             new_recipes: false,

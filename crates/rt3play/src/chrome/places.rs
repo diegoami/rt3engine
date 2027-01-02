@@ -585,7 +585,7 @@ pub(super) fn label(control: Control) -> &'static str {
         | Control::AskRights(_) => "",
         Control::Bank(BankPage::Company) => "Firm",
         Control::Bank(BankPage::Exchange) => "Stock",
-        Control::Bank(_) | Control::TurnTo(_) | Control::Plan(_) => "",
+        Control::Bank(_) | Control::TurnTo(_) | Control::Plan(_) | Control::SeeNew(_) => "",
         Control::Who(Who::Player) => "I play",
         Control::Who(Who::Together) => "Together",
         Control::CloseBank => "Close",
@@ -1316,6 +1316,7 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
                 "The bot asks before the large things and does the small ones. You can build too.",
             ),
         },
+        Control::SeeNew(_) => ("See what is new", "Opens its window. The clock waits meanwhile."),
         Control::Plan(what) => match what {
             PlanDo::Deciding => (
                 "What the bot asks about",

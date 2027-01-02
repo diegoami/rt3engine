@@ -71,6 +71,7 @@ pub enum MenuDo {
     Trees,
     Edge,
     NewEngines,
+    NewTogether,
     YearlyLedger,
     NewIndustry,
     NewRecipes,
@@ -306,6 +307,9 @@ impl Chrome {
             }
             MenuDo::Trees => {
                 self.menu.options.trees_aside = !self.menu.options.trees_aside;
+            }
+            MenuDo::NewTogether => {
+                self.menu.options.new_together = !self.menu.options.new_together;
             }
             MenuDo::NewEngines => {
                 self.menu.options.new_engines = !self.menu.options.new_engines;
@@ -582,6 +586,11 @@ impl Chrome {
             ),
         ];
         if self.together {
+            all.push(line(
+                "New things, with the bot",
+                MenuDo::NewTogether,
+                set.new_together,
+            ));
             let words = self.deciding_label();
             all.push((
                 "The bot beside you".to_string(),

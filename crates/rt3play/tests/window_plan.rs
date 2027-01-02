@@ -1080,6 +1080,76 @@ fn the_bot_goes_on_after_a_month_without_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// While the bot sits beside the player what is new is told in the corner, and a click opens its
+/// window; who plays alone has the window at once, and so has who asks for it in the options.
+#[test]
+fn what_is_new_waits_in_the_corner_while_the_bot_is_there() {
+    use rt3play::novelty::{About, Novelty};
+    let Some((mut both, dir)) = both("new") else {
+        return;
+    };
+    let new = |title: &str, about| Novelty {
+        about,
+        title: title.to_string(),
+        painting: None,
+        words: vec!["It pulls more than the others.".to_string()],
+        figures: Vec::new(),
+        slower: 0,
+        on_sale: format!("{title} for $12K"),
+    };
+    let engine = || new("Planet 2-2-0", About::Engine("Planet Loco".to_string()));
+    let record = new("A record", About::Record(1));
+    both.take();
+    both.until("the line is built", |both| both.built() == 2);
+    let now = both.now;
+    both.window.chrome.tell_new(vec![engine()], now);
+    assert!(both.window.chrome.novelty().is_none());
+    for size in [(640, 480), (1366, 768), (WIDTH, HEIGHT)] {
+        let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+        rt3play::launch::resize(chrome, host, size);
+        settle(&mut both.window, both.now);
+        shot(&mut both.window, &format!("new-{}", size.0));
+        assert!(both.window.chrome.skin().cut().is_empty(), "{size:?}");
+    }
+    both.click(Control::SeeNew(0));
+    assert_eq!(
+        both.window.chrome.novelty().map(|one| one.title.as_str()),
+        Some("Planet 2-2-0")
+    );
+    both.click(Control::LeaveNew);
+    assert!(both.window.chrome.rect_of(Control::SeeNew(0)).is_none());
+    // It goes by itself.
+    let now = both.now;
+    both.window.chrome.tell_new(vec![engine()], now);
+    both.now += 30_000;
+    both.poll(Vec::new());
+    assert!(both.window.chrome.rect_of(Control::SeeNew(0)).is_none());
+    // A record of speed is the player's: it has its window as ever.
+    let now = both.now;
+    both.window.chrome.tell_new(vec![record], now);
+    assert!(both.window.chrome.novelty().is_some());
+    both.click(Control::LeaveNew);
+    let options = rt3play::options::Options {
+        new_together: true,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    let now = both.now;
+    both.window.chrome.tell_new(vec![engine()], now);
+    assert!(both.window.chrome.novelty().is_some(), "as the options say");
+    both.click(Control::LeaveNew);
+    both.window.chrome.set_options(rt3play::options::Options {
+        new_together: false,
+        ..options
+    });
+    both.window.chrome.play_together(false);
+    let now = both.now;
+    both.window.chrome.tell_new(vec![engine()], now);
+    assert!(both.window.chrome.novelty().is_some(), "who plays alone");
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The bot itself keeps to who decides, either way round: in a year and a half it does nothing
 /// and asks of nothing where the player does that, and does the other without a word. And what it
 /// builds to look and takes back stands in no log.

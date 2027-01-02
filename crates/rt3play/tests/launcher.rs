@@ -207,6 +207,11 @@ fn the_first_start_shows_new_continue_and_quit() {
             (Target::Number, "any", false),
             (Target::Continue, "Continue", false),
             (Target::Watch, "Watch", false),
+            (
+                Target::WithTheBot,
+                "You play alone: the bot cannot play this map",
+                false,
+            ),
             (Target::Drawing, "Graphics", true),
             (Target::Edition, "RT3 1.05", true),
             (Target::Quit, "Quit", true),
@@ -1320,6 +1325,51 @@ fn a_game_of_the_campaign_leaves_its_mark() {
     let own = start(&mut screen, Target::New).expect("a game of the list's");
     assert!(!own.pair.is_of_the_campaign());
     assert_eq!(note(&own.pair, Mark::Gold), Some(Mark::Silver));
+}
+
+/// The start screen says that one can play together with the bot, and on which maps one cannot;
+/// a game that is begun so has the bot beside it from the first day.
+#[test]
+fn a_game_is_begun_together_with_the_bot_from_the_start_screen() {
+    use rt3play::launch::OFFERS;
+    let Some(home) = home() else { return };
+    let temp = Temp::new("with-the-bot");
+    let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+    let choose = |screen: &mut Launcher, map: &str| {
+        click(screen, Target::Another);
+        let at = OFFERS.iter().position(|offer| offer.map == map);
+        click(screen, Target::Offer(at.expect("offered")));
+    };
+    let says = |screen: &Launcher| placed(screen, Target::WithTheBot).label;
+    for map in ["Go West!", "War Effort"] {
+        choose(&mut screen, map);
+        assert!(!placed(&screen, Target::WithTheBot).enabled, "{map}");
+        assert!(!screen.with_the_bot(), "{map}");
+        assert!(says(&screen).contains("bot"), "{map}: {}", says(&screen));
+    }
+    // Each map has the switch whole, and over no other button.
+    for offer in OFFERS {
+        choose(&mut screen, offer.map);
+        let own = placed(&screen, Target::WithTheBot).rect;
+        let others = screen.targets().into_iter();
+        for other in others.filter(|one| one.target != Target::WithTheBot) {
+            let apart = own.right() <= other.rect.x
+                || other.rect.right() <= own.x
+                || own.bottom() <= other.rect.y
+                || other.rect.bottom() <= own.y;
+            assert!(apart, "{}: {:?}", offer.map, other.target);
+        }
+    }
+    choose(&mut screen, "Ireland");
+    let started = start(&mut screen, Target::New).expect("a game");
+    assert_eq!(started.pair.beside(), None, "alone, as it stands at first");
+    drop(started);
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    choose(&mut screen, "Ireland");
+    click(&mut screen, Target::WithTheBot);
+    assert!(says(&screen).ends_with("bot: yes"));
+    let started = start(&mut screen, Target::New).expect("a game");
+    assert_eq!(started.pair.beside().as_deref(), Some(""));
 }
 
 /// The list keeps apart what one played alone, together with the bot, and what the bot played a

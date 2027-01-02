@@ -5,6 +5,8 @@ refuse them all, or do something else yourself. The small things it does without
 
 ## Begin
 
+On the start screen set **Play with the bot** to *yes*, over the button that begins the scenario: the bot is beside you from the first day. Or click **Together** later, in any game:
+
 Start a scenario, or open one of your games, and click **Together** in the bar at the top. In a window narrower than 1,000 pixels, or where the bar has no
 room, press `Esc` and choose *Play together with the bot*. You can begin on any day of a game.
 
@@ -114,6 +116,10 @@ It holds from the next question on, and in your next game too. What the map itse
 
 Leave the game as usual. *Continue* on the start screen brings it back with the bot beside you, and to the same question, if one was open. What you were changing and had
 not taken is forgotten. *Save as* keeps the game without the bot; click *Together* there again.
+
+## New locomotives and industries
+
+While the bot is beside you they do not open a window: a line stands in the upper left corner for a while, and a click on it opens the window. *Options*, *Windows that open by themselves*, *New things, with the bot* brings the windows back. What the map tells, its questions, medals and records of speed have their windows as ever.
 
 ## Who did what
 

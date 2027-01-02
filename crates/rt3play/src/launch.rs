@@ -1262,6 +1262,8 @@ pub enum Target {
     Offer(usize),
     /// The next level of difficulty for a new game with costs.
     Level,
+    /// Whether the bot sits beside the player of a new game with costs.
+    WithTheBot,
     FewerComputerPlayers,
     MoreComputerPlayers,
     /// A new game where building is free, as it is proposed.
@@ -1546,6 +1548,8 @@ pub struct Launcher {
     pressed: Option<Option<Target>>,
     /// While the bar is pressed: how far under the top of its plate, or beside the plate.
     rolling: Option<Option<f64>>,
+    /// The bot is to sit beside the player of a new game.
+    with_the_bot: bool,
 }
 
 /// The games on a page of the list.
@@ -1571,7 +1575,12 @@ const SANDBOX_RULES: [i64; 4] = [331, 202, 62, 44];
 const BOT_BESIDE: [i64; 4] = [396, 202, 114, 44];
 /// The row of a scenario's year, one lower than these.
 const EARLIER: [i64; 4] = [222, 155, 60, 24];
-const YEAR: [i64; 4] = [286, 155, 228, 24];
+const YEAR: [i64; 4] = [286, 155, 120, 24];
+const LATER: [i64; 4] = [410, 155, 60, 24];
+/// Who plays a new game: beside the level, beside the year, or in a row of its own.
+const WHO_BY_LEVEL: [i64; 4] = [402, 155, 176, 24];
+const WHO_BY_YEAR: [i64; 4] = [474, 155, 104, 24];
+const LEVEL_BESIDE: [i64; 4] = [222, 155, 176, 24];
 /// The page of a new sandbox.
 const SANDBOX_EARLIER: [i64; 4] = [232, 182, 70, 26];
 const SANDBOX_YEAR: [i64; 4] = [306, 182, 188, 26];
@@ -1712,6 +1721,7 @@ impl Launcher {
             offer: 0,
             computer_players: 0,
             computer_player_limit: 0,
+            with_the_bot: false,
             level: Level::default(),
             years: None,
             year: 0,
@@ -1871,9 +1881,54 @@ impl Launcher {
         OFFERS[self.offer].map != SCENARIO
     }
 
+    /// Whether the bot can play the map that is proposed.
+    fn bot_can(&self) -> bool {
+        !matches!(OFFERS[self.offer].map, SCENARIO | BY_ORDERS)
+    }
+
+    /// Whether a new game begins with the bot beside the player.
+    pub fn with_the_bot(&self) -> bool {
+        self.with_the_bot && self.bot_can()
+    }
+
+    /// Where it is said who plays, and in how few words.
+    fn who_plays(&self) -> ([i64; 4], String) {
+        let with = self.with_the_bot();
+        let [_, y, _, h] = YEAR;
+        if self.has_level() && self.computer_player_limit == 0 {
+            let words = match (self.bot_can(), with) {
+                (false, _) => "The bot cannot play it",
+                (true, true) => "Play with the bot: yes",
+                (true, false) => "Play with the bot: no",
+            };
+            return (WHO_BY_LEVEL, words.to_string());
+        }
+        if self.open_years().is_some() {
+            let words = match (self.bot_can(), with) {
+                (false, _) => "No bot here",
+                (true, true) => "With bot: yes",
+                (true, false) => "With bot: no",
+            };
+            let [who_x, _, who_w, _] = WHO_BY_YEAR;
+            return ([who_x, y + h + 3, who_w, h], words.to_string());
+        }
+        let words = match (self.bot_can(), with) {
+            (false, _) => "You play alone: the bot cannot play this map",
+            (true, true) => "Play with the bot: yes",
+            (true, false) => "Play with the bot: no",
+        };
+        let rows = i64::from(self.has_level());
+        let [x, y, w, h] = LEVEL_ALONE;
+        ([x, y + rows * (h + 3), w, h], words.to_string())
+    }
+
     /// Leave room above New for the level and the optional seats, below the campaign.
     fn setup_offset(&self) -> i64 {
         let rows = i64::from(self.has_level()) + i64::from(self.open_years().is_some());
+        // Who plays has a row of its own where neither has room beside it.
+        let beside = self.has_level() && self.computer_player_limit == 0;
+        let own = !beside && self.open_years().is_none();
+        let rows = rows + i64::from(own);
         rows * (LEVEL[3] + 3)
     }
 
@@ -1940,7 +1995,10 @@ impl Launcher {
                 Target::New,
                 setup(NEW),
                 &format!("Play {}", offer.map),
-                offer.words(self.profile),
+                match self.with_the_bot() {
+                    true => "The bot sits beside you and proposes".to_string(),
+                    false => offer.words(self.profile),
+                },
                 ready,
             ),
             placed(
@@ -2022,12 +2080,20 @@ impl Launcher {
         }
         if self.has_level() {
             let rect = match self.computer_player_limit {
-                0 => LEVEL_ALONE,
+                0 => LEVEL_BESIDE,
                 _ => LEVEL,
             };
             let label = format!("Level: {}", self.level.name());
             targets.push(placed(Target::Level, rect, &label, String::new(), ready));
         }
+        let (rect, words) = self.who_plays();
+        targets.push(placed(
+            Target::WithTheBot,
+            rect,
+            &words,
+            String::new(),
+            ready && self.bot_can(),
+        ));
         if self.computer_player_limit > 0 {
             targets.extend([
                 placed(
@@ -2053,7 +2119,7 @@ impl Launcher {
         }
         if let Some(years) = self.open_years() {
             let of = |[x, y, w, h]: [i64; 4]| [x, y + h + 3, w, h];
-            let (earlier, later) = (of(EARLIER), of(MORE_COMPUTER_PLAYERS));
+            let (earlier, later) = (of(EARLIER), of(LATER));
             let none = String::new;
             targets.extend([
                 placed(
@@ -2491,6 +2557,7 @@ impl Launcher {
                 let next = (self.level.number() as usize + 1) % count;
                 self.level = Level::ALL[next];
             }
+            Target::WithTheBot => self.with_the_bot = !self.with_the_bot,
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
             // *Go West!* keeps the kind it was released with, its goal included.
@@ -2828,7 +2895,12 @@ impl Launcher {
                 let map = OFFERS[self.offer].map;
                 let shelf = self.shelf.as_ref();
                 let shelf = shelf.ok_or("There is no folder for saved games.")?;
-                shelf.create_with(&root, map, costs, SEED, choices)?
+                let pair = shelf.create_with(&root, map, costs, SEED, choices)?;
+                if costs && self.with_the_bot() {
+                    // The window finds the bot there from the first day.
+                    pair.keep_beside(Some(""));
+                }
+                pair
             }
             Choice::Sandbox { year, chosen } => {
                 let map = OFFERS[self.offer].map;
