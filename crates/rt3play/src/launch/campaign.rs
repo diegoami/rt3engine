@@ -97,8 +97,8 @@ impl Mark {
     }
 }
 
-/// Whether a game of the campaign counts, by who played it. This is the only place that says so:
-/// whether one that is won together with the bot is to count is the owner's to decide (#776).
+/// Whether a game of the campaign counts, by who played it. This is the only place that says so.
+/// The owner decided on 2027-01-02 that one won together with the bot counts, and is marked (#776).
 pub(super) fn counts_for_the_campaign(played: Played) -> bool {
     match played {
         Played::Alone | Played::Together => true,
@@ -106,55 +106,168 @@ pub(super) fn counts_for_the_campaign(played: Played) -> bool {
     }
 }
 
+/// The best that was reached on a map: by the player alone, and with the bot beside them where
+/// that was better.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Best {
+    alone: Option<Mark>,
+    together: Option<Mark>,
+}
+
+impl Best {
+    /// Puts another end of a game beside these. Declared: what was better before stays.
+    fn with(self, mark: Mark, played: Played) -> Best {
+        let mut best = self;
+        // A loss is one, whoever sat there: only a medal is marked.
+        match played == Played::Together && mark > Mark::Lost {
+            true => best.together = best.together.max(Some(mark)),
+            false => best.alone = best.alone.max(Some(mark)),
+        }
+        // Won alone as well or better: the mark goes.
+        best.together = best.together.filter(|_| best.together > best.alone);
+        best
+    }
+
+    /// What counts: the better of the two.
+    pub fn mark(self) -> Option<Mark> {
+        self.together.max(self.alone)
+    }
+
+    /// Whether that was reached with the bot beside the player.
+    pub fn is_together(self) -> bool {
+        self.together.is_some()
+    }
+
+    /// `gold, together; silver alone`; `None` without a medal.
+    pub fn words(self) -> Option<String> {
+        let medal = |mark: Option<Mark>| mark.filter(|mark| *mark > Mark::Lost).map(Mark::name);
+        match (medal(self.together), medal(self.alone)) {
+            (Some(best), Some(alone)) => Some(format!("{best}, together; {alone} alone")),
+            (Some(best), None) => Some(format!("{best}, together")),
+            (None, alone) => alone.map(str::to_string),
+        }
+    }
+}
+
 /// What was reached on this machine, in a file beside the saved games.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Record {
     file: PathBuf,
-    marks: BTreeMap<String, Mark>,
+    marks: BTreeMap<String, Best>,
+    /// It was written before medals were marked.
+    old: bool,
 }
 
 /// The file's name.
 pub const RECORD: &str = "campaign.txt";
+/// Its first line, since it says which medals were won together with the bot.
+const MARKED: &str = "# with marks";
 
 impl Record {
-    /// Reads it: a line for each map, `gold Go West!`. A line that says nothing is passed by.
+    /// Reads it: a line for each map and way of playing, `silver Go West!` and
+    /// `gold together Go West!`. A line that says nothing is passed by.
     pub fn beside(dir: &Path) -> Record {
         let file = dir.join(RECORD);
         let text = fs::read_to_string(&file).unwrap_or_default();
         let line = |line: &str| {
             let (word, map) = line.trim().split_once(' ')?;
             let mark = Mark::ALL.into_iter().find(|mark| mark.name() == word)?;
-            let known = STAGES.iter().any(|stage| stage.map == map.trim());
-            known.then(|| (map.trim().to_string(), mark))
+            let (map, played) = match map.trim().strip_prefix("together ") {
+                Some(map) => (map.trim(), Played::Together),
+                None => (map.trim(), Played::Alone),
+            };
+            let known = STAGES.iter().any(|stage| stage.map == map);
+            known.then(|| (map.to_string(), mark, played))
         };
-        let mut marks = BTreeMap::new();
-        for (map, mark) in text.lines().filter_map(line) {
-            let best = marks.entry(map).or_insert(mark);
-            *best = mark.max(*best);
+        let mut marks = BTreeMap::<String, Best>::new();
+        for (map, mark, played) in text.lines().filter_map(line) {
+            let best = marks.entry(map).or_default();
+            *best = best.with(mark, played);
         }
-        Record { file, marks }
+        let old = !marks.is_empty() && !text.lines().any(|line| line.trim() == MARKED);
+        let mut record = Record { file, marks, old };
+        if old {
+            record.look_back(dir);
+        }
+        record
     }
 
+    /// Marks the medals of an older file that were won together, as far as the games that are
+    /// still there show it. What nobody knows of stands unmarked.
+    fn look_back(&mut self, dir: &Path) {
+        let all = fs::read_dir(dir).into_iter().flatten().flatten();
+        let signs = all.map(|one| one.path());
+        let signs = signs.filter(|path| path.extension().is_some_and(|end| end == "campaign"));
+        // Each game with a medal: the map, the medal, and who played it.
+        let won: Vec<(String, Mark, Played)> = signs
+            .filter_map(|sign| {
+                let pair = Pair::new(dir, sign.file_stem()?.to_str()?);
+                let about = pair.noted()?;
+                let word = about.outcome.strip_suffix(" medal won")?;
+                let mark = Mark::ALL.into_iter().find(|mark| mark.name() == word)?;
+                Some((about.scenario, mark, pair.played()))
+            })
+            .collect();
+        for (map, best) in &mut self.marks {
+            let Some(medal) = best.alone.filter(|mark| *mark > Mark::Lost) else {
+                continue;
+            };
+            let of = |played: Played| {
+                let own = won.iter().filter(|one| one.0 == *map && one.2 == played);
+                own.map(|one| one.1).max()
+            };
+            let (alone, together) = (of(Played::Alone), of(Played::Together));
+            if together == Some(medal) && alone < Some(medal) {
+                *best = Best { alone, together };
+            }
+        }
+    }
+
+    /// The best on a map, whoever sat there.
     pub fn mark(&self, map: &str) -> Option<Mark> {
-        self.marks.get(map).copied()
+        self.best(map).mark()
     }
 
-    /// Notes how a game of the campaign ended. Declared: what was better before stays.
-    pub fn note(&mut self, map: &str, mark: Mark) -> Result<(), String> {
-        if self.mark(map).is_some_and(|before| before >= mark) {
+    pub fn best(&self, map: &str) -> Best {
+        self.marks.get(map).copied().unwrap_or_default()
+    }
+
+    /// Notes how a game of the campaign ended, and who played it.
+    pub fn note(&mut self, map: &str, mark: Mark, played: Played) -> Result<(), String> {
+        let before = self.best(map);
+        let best = before.with(mark, played);
+        if best == before && !self.old {
             return Ok(());
         }
-        self.marks.insert(map.to_string(), mark);
-        let known = STAGES.iter().filter_map(|stage| {
-            let mark = self.mark(stage.map)?;
-            Some(format!("{} {}\n", mark.name(), stage.map))
-        });
-        let text: String = known.collect();
+        self.marks.insert(map.to_string(), best);
+        self.write()
+    }
+
+    /// Writes an older file anew with what was found out of it, while the games are there.
+    fn settle(&mut self) {
+        if self.old {
+            let _ = self.write();
+        }
+    }
+
+    fn write(&mut self) -> Result<(), String> {
+        let mut text = format!("{MARKED}\n");
+        for stage in &STAGES {
+            let best = self.best(stage.map);
+            if let Some(mark) = best.alone {
+                text += &format!("{} {}\n", mark.name(), stage.map);
+            }
+            if let Some(mark) = best.together {
+                text += &format!("{} together {}\n", mark.name(), stage.map);
+            }
+        }
         // Whole or not at all: a file that is half written would take medals away.
         let whole = self.file.with_extension("new");
         fs::write(&whole, text)
             .and_then(|()| rt3ctl::durable::rename_over(&whole, &self.file))
-            .map_err(|error| format!("{RECORD} could not be written: {error}"))
+            .map_err(|error| format!("{RECORD} could not be written: {error}"))?;
+        self.old = false;
+        Ok(())
     }
 
     /// The map that is proposed next: the first without a medal that can be played. `None`
@@ -165,10 +278,8 @@ impl Record {
     }
 
     fn medals(&self) -> usize {
-        self.marks
-            .values()
-            .filter(|mark| **mark > Mark::Lost)
-            .count()
+        let medal = |best: &&Best| best.mark() > Some(Mark::Lost);
+        self.marks.values().filter(medal).count()
     }
 }
 
@@ -236,7 +347,15 @@ impl Pair {
             .filter(|_| self.is_of_the_campaign() && counts_for_the_campaign(self.played()));
         let Some(dir) = dir else { return Ok(()) };
         let map = session.world().map_name.trim_end_matches(".gmp");
-        Record::beside(dir).note(map, mark)
+        Record::beside(dir).note(map, mark, self.played())
+    }
+
+    /// What the campaign's page keeps of the map of such a game: `gold, together`.
+    pub fn kept_by_the_campaign(&self, session: &Session) -> Option<String> {
+        let dir = self.checkpoint.parent();
+        let dir = dir.filter(|_| self.is_of_the_campaign())?;
+        let map = session.world().map_name.trim_end_matches(".gmp");
+        Record::beside(dir).best(map).words()
     }
 }
 
@@ -260,7 +379,8 @@ impl Launcher {
     /// Opens the campaign's page, with the map that is proposed next.
     pub fn show_the_campaign(&mut self) {
         let Some(shelf) = &self.shelf else { return };
-        let record = Record::beside(shelf.dir());
+        let mut record = Record::beside(shelf.dir());
+        record.settle();
         let chosen = record.next().unwrap_or(0);
         if self.level == Level::Expert {
             // The campaign has none.
@@ -355,6 +475,10 @@ impl Launcher {
             }
             None => "You have not finished this one yet.".to_string(),
         };
+        let best = museum.record.best(stage.map);
+        if let Some(words) = best.words().filter(|_| best.is_together()) {
+            about.push_str(&format!(" Won: {words}."));
+        }
         if stage.map == SCENARIO {
             about.push_str(" It has rules of its own here, and no level.");
         }
@@ -405,11 +529,46 @@ impl Launcher {
                 self.draw_button(frame, &placed);
                 continue;
             };
+            let placed = Placed {
+                label: self.title_in_its_row(index),
+                ..placed
+            };
             self.draw_game(frame, &placed, margin);
             if let Some(mark) = museum.record.mark(STAGES[index].map) {
                 self.draw_mark(frame, placed.rect, mark);
             }
+            if let Some((words, rect)) = self.together_at(index) {
+                self.left(frame, Face::Body, words, rect, NOTE);
+            }
         }
+    }
+
+    /// What stands beside the medal of a map that was won together with the bot, and where.
+    fn together_at(&self, index: usize) -> Option<(&'static str, Rect)> {
+        const WORDS: &str = "together";
+        let museum = self.campaign.as_ref()?;
+        let won = museum.record.best(STAGES[index].map).is_together();
+        let targets = self.targets_of_the_campaign().into_iter();
+        let mut rows = targets.filter(|one| one.target == Target::Stage(index));
+        let row = rows.next().filter(|_| won)?.rect;
+        let w = self.skin.width(&self.board, Face::Body, WORDS);
+        // The ribbon and its margin take as much as `draw_mark` gives them.
+        let x = row.right() - row.h * 3 / 4 - row.h / 2 - w;
+        Some((WORDS, Rect { x, w, ..row }))
+    }
+
+    /// A map's title as its row has room for it: shorter where that word stands beside it. The
+    /// whole of it is said under the rooms.
+    pub fn title_in_its_row(&self, index: usize) -> String {
+        let title = self.title_of(index);
+        let Some((_, beside)) = self.together_at(index) else {
+            return title;
+        };
+        let [x, _] = self.place_of(ROOMS.iter().rposition(|room| room.1 <= index).unwrap_or(0));
+        let margin = self.place([0, 0, MARGIN, 0]).w;
+        let room = beside.x - self.place([x, 0, 0, 0]).x - margin;
+        let title = self.skin.cut_short(&self.board, Face::Body, &title, room);
+        title.into_owned()
     }
 
     /// A ribbon at the end of a row with the medal on it, or a black one.
@@ -472,15 +631,80 @@ mod tests {
         assert_eq!(next, STAGES.len());
     }
 
+    /// The owner's rules of 2027-01-02, one after another.
+    #[test]
+    fn a_medal_won_together_counts_and_is_marked() {
+        use Mark::{Bronze, Gold, Lost, Silver};
+        use Played::{Alone, Together};
+        let of = |ends: &[(Mark, Played)]| {
+            let add = |best: Best, (mark, played): &(Mark, Played)| best.with(*mark, *played);
+            ends.iter().fold(Best::default(), add)
+        };
+        for (ends, mark, words) in [
+            (&[(Gold, Together)][..], Gold, Some("gold, together")),
+            (&[(Silver, Alone)], Silver, Some("silver")),
+            // Won alone later as well, or better: the mark goes.
+            (&[(Gold, Together), (Gold, Alone)], Gold, Some("gold")),
+            (&[(Silver, Together), (Gold, Alone)], Gold, Some("gold")),
+            // And does not come back.
+            (&[(Gold, Alone), (Gold, Together)], Gold, Some("gold")),
+            (&[(Gold, Alone), (Silver, Together)], Gold, Some("gold")),
+            // Better together: what was won alone stands beside it.
+            (
+                &[(Silver, Alone), (Gold, Together)],
+                Gold,
+                Some("gold, together; silver alone"),
+            ),
+            (
+                &[(Gold, Together), (Silver, Alone), (Bronze, Alone)],
+                Gold,
+                Some("gold, together; silver alone"),
+            ),
+            // A loss takes nothing away, and is not marked.
+            (
+                &[(Lost, Alone), (Bronze, Together)],
+                Bronze,
+                Some("bronze, together"),
+            ),
+            (
+                &[(Bronze, Together), (Lost, Together)],
+                Bronze,
+                Some("bronze, together"),
+            ),
+            (&[(Lost, Together)], Lost, None),
+        ] {
+            let best = of(ends);
+            assert_eq!(best.mark(), Some(mark), "{ends:?}");
+            assert_eq!(best.words().as_deref(), words, "{ends:?}");
+            let marked = words.is_some_and(|words| words.contains("together"));
+            assert_eq!(best.is_together(), marked, "{ends:?}");
+        }
+        assert!(!counts_for_the_campaign(Played::Bot));
+        // It stands in the file, and unlocks what a medal unlocks.
+        let dir = std::env::temp_dir().join(format!("rt3play-marked-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut record = Record::beside(&dir);
+        record.note("Go West!", Silver, Alone).unwrap();
+        record.note("Go West!", Gold, Together).unwrap();
+        let read = Record::beside(&dir);
+        assert_eq!(read, record);
+        assert_eq!((read.next(), read.medals()), (Some(1), 1));
+        let words = read.best("Go West!").words();
+        assert_eq!(words.as_deref(), Some("gold, together; silver alone"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn the_best_of_each_map_is_kept_and_nothing_is_lost_by_a_line_nobody_knows() {
         let dir = std::env::temp_dir().join(format!("rt3play-campaign-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut record = Record::beside(&dir);
         assert_eq!(record.next(), Some(0));
-        record.note("Go West!", Mark::Silver).unwrap();
-        record.note("Go West!", Mark::Lost).unwrap();
-        record.note("Britain", Mark::Lost).unwrap();
+        record
+            .note("Go West!", Mark::Silver, Played::Alone)
+            .unwrap();
+        record.note("Go West!", Mark::Lost, Played::Alone).unwrap();
+        record.note("Britain", Mark::Lost, Played::Alone).unwrap();
         let read = Record::beside(&dir);
         assert_eq!(read, record);
         assert_eq!(read.mark("Go West!"), Some(Mark::Silver));

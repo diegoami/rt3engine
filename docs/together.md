@@ -131,6 +131,18 @@ While the bot is beside you they do not open a window: a line stands in the uppe
 - **The list of kept games** keeps them apart: *together* stands at a game that you played with the bot beside you, and *partly the bot's* at one that you handed to it for a time. Nothing stands at one that you played alone.
 - What the bot offered and what you answered is kept beside the game in `<name>.record`, a text file (on Windows in `%APPDATA%\rt3engine\saves`). It stays on your computer; whoever improves the bot can use it if you give it to them.
 
+## In the campaign
+
+Begin the map on the page *Campaign*, and click **Together** in the game. A medal that is won so **counts and is marked** (the owner's decision of 2027-01-02):
+
+- It opens what a medal opens. *together* stands beside it on the campaign's page, and the sheet at the end says *In the campaign: gold, together.*
+- Win the same medal or a better one alone later, and the mark goes.
+- Win a better one together than alone, and both are told: *gold, together; silver alone*.
+- It is marked as soon as the bot has asked you or done anything in that game, also if you played on alone after that.
+- A game that you hand over with **Bot plays** does not count any more, as before.
+
+Medals from before this was so stand unmarked, unless the game is still there and its record shows that the bot sat beside you.
+
 ## If the bot stops
 
 Should the bot break down, the window says *The bot has stopped. You play on alone.* Your game is kept and goes on. Click **Together** to ask it back.

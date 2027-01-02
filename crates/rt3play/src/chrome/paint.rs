@@ -2122,11 +2122,7 @@ impl Chrome {
             self.centred(frame, Face::Large, title, Rect { h: large, ..page }, ink);
             page.y += large;
             page.h -= large;
-            let words = [
-                self.outcome_words.clone().unwrap_or_default(),
-                state.objective.clone().unwrap_or_default(),
-            ];
-            self.page(frame, page, &words.map(|words| (words, INK)));
+            self.page(frame, page, &self.result_words(state));
         }
         self.draw_cargo_desk(frame, state);
         self.draw_bank(frame, state);
@@ -2301,6 +2297,21 @@ impl Chrome {
             }
             y += gap;
         }
+    }
+
+    /// What stands under the outcome's title.
+    fn result_words(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let words = [self.outcome_words.clone(), state.objective.clone()];
+        let words = words.map(|words| (words.unwrap_or_default(), INK));
+        let medal = self.medal_words().map(|words| (words, NOTE));
+        medal.into_iter().chain(words).collect()
+    }
+
+    /// How many pixels are left under them, while the sheet is shown.
+    pub fn result_spare(&self, state: &ChromeState) -> Option<i64> {
+        let mut page = self.sheet_page(self.result_rect()?);
+        page.h -= self.skin.line(&self.board, Face::Large);
+        Some(self.spare(page, &self.result_words(state)))
     }
 
     /// How many pixels are left on the briefing's page: less than none when a line of it

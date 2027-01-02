@@ -2947,7 +2947,13 @@ impl Chrome {
         let shown = shown && !self.briefing && !self.is_asked();
         // One who watched is told what the railway came to.
         let middle = if self.watching.is_some() { 170.0 } else { 90.0 };
-        shown.then(|| self.sheet(middle))
+        // What the campaign keeps takes lines of its own.
+        let medal = if self.medal_words().is_some() {
+            44.0
+        } else {
+            0.0
+        };
+        shown.then(|| self.sheet(middle + medal))
     }
 
     /// The outcome sheet's Continue button, while the sheet is shown.

@@ -1340,6 +1340,7 @@ fn play_in(
     // How a game of the campaign ended stands on its page, once.
     let campaign = pair.filter(|pair| pair.is_of_the_campaign());
     let mut marked = None;
+    let mut medal_told = false;
     let mut mark = |host: &SessionHost, resigned: bool| {
         let reached = Mark::of(host.session().outcome());
         let reached = reached.or(resigned.then_some(Mark::Lost));
@@ -1471,6 +1472,10 @@ fn play_in(
         }
         let ended = mark(&host, false);
         chrome.tell_campaign(campaign.map(|_| ended));
+        if let Some(pair) = campaign.filter(|_| ended && !std::mem::replace(&mut medal_told, true))
+        {
+            chrome.tell_medal(pair.kept_by_the_campaign(host.session()));
+        }
         if chrome.hands_to_the_bot() {
             if let Some((shelf, pair)) = shelf.zip(pair) {
                 match shelf.hand_to_the_bot(chrome, host, pair.clone()) {

@@ -66,6 +66,11 @@ map stands the best you reached on it: a medal, or a black ribbon after a loss. 
 begin on this page count, and games that go on from a state of one. A game of *Play*, of the bot or
 of a sandbox does not.
 
+**With the bot beside you** (*Together*) a game of the campaign counts, and its medal is marked: *together*
+stands beside it on this page, and the sheet at the end says so too. Win the same medal or a better one alone,
+and the mark goes. If the better one was won together, the page says both: *gold, together; silver alone*.
+So the owner decided on 2027-01-02. A game that you hand to the bot (*Bot plays*) does not count any more.
+
 *Resign this scenario* in the menu (`Esc`) goes back there and counts as a loss, until you do better;
 the game itself is kept. At the end of such a game the card has a button *Campaign* beside *Continue*.
 The results are in `campaign.txt` beside the saved games. In the original these maps are in the

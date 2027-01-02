@@ -1191,6 +1191,7 @@ fn a_recorded_game_is_found_and_watched_without_typing() {
 /// in the smallest window; what was reached is shown, and nothing else counts.
 #[test]
 fn the_campaign_shows_its_maps_and_what_was_reached() {
+    use rt3ctl::whose::Played;
     use rt3play::launch::campaign::{Mark, Record, STAGES};
     for home in [None, home()] {
         let temp = Temp::new("campaign-page");
@@ -1213,7 +1214,9 @@ fn the_campaign_shows_its_maps_and_what_was_reached() {
         let mut record = Record::beside(&saves);
         let reached = [Mark::Gold, Mark::Silver, Mark::Bronze, Mark::Lost];
         for (stage, mark) in STAGES.iter().zip(reached) {
-            record.note(stage.map, mark).expect("written");
+            record
+                .note(stage.map, mark, Played::Alone)
+                .expect("written");
         }
         let words = "Campaign: medals on 3 of 16";
         assert_eq!(placed(&screen, Target::Campaign).label, words);
@@ -1281,6 +1284,146 @@ fn the_campaign_shows_its_maps_and_what_was_reached() {
             fs::write(path, raster2d::png(&screen.draw())).expect("written");
         }
     }
+}
+
+/// A medal won together with the bot has its word beside it, on each map and at each size, and
+/// the page says what was won alone. `RT3_SCENARIO_SHOTS` names a folder for pictures.
+#[test]
+fn a_medal_won_together_is_marked_on_the_page() {
+    use rt3ctl::whose::Played;
+    use rt3play::launch::campaign::{Mark, Record, STAGES};
+    let home = home();
+    let temp = Temp::new("campaign-marked");
+    let root = home.clone().unwrap_or_else(|| temp.stub());
+    let saves = temp.0.join("saves");
+    fs::create_dir_all(&saves).expect("saves");
+    let mut record = Record::beside(&saves);
+    for stage in &STAGES {
+        for (mark, played) in [
+            (Mark::Silver, Played::Alone),
+            (Mark::Gold, Played::Together),
+        ] {
+            record.note(stage.map, mark, played).expect("written");
+        }
+    }
+    let skins = [
+        Some(Skin::plain()),
+        home.as_ref().and_then(|home| Skin::load(home).ok()),
+    ];
+    for (art, skin) in skins.into_iter().flatten().map(Rc::new).enumerate() {
+        for size in [(640, 480), (800, 600), (1280, 800), (2560, 1440)] {
+            let root = Ok(root.clone());
+            let mut screen = Launcher::new(size, Rc::clone(&skin), Some(temp.shelf()), root);
+            let label = placed(&screen, Target::Campaign).label;
+            assert_eq!(label, "Campaign: medals on 16 of 16");
+            click(&mut screen, Target::Campaign);
+            // A long title is shorter beside the word, and can still be told from the others.
+            let titles = (0..STAGES.len()).map(|index| screen.title_in_its_row(index));
+            let titles: std::collections::BTreeSet<String> = titles.collect();
+            assert_eq!(titles.len(), STAGES.len(), "{size:?}: {titles:?}");
+            let shortest = titles.iter().map(|title| title.len()).min();
+            assert!(shortest >= Some(8), "{size:?}: {titles:?}");
+            assert!(screen.draw().width == size.0);
+            for (index, stage) in STAGES.iter().enumerate() {
+                click(&mut screen, Target::Stage(index));
+                let room = screen.has_room_for_the_campaign();
+                assert!(room, "{size:?}: {}", stage.map);
+                let words = &screen.words_of_the_campaign()[1].0;
+                let both = "Won: gold, together; silver alone.";
+                assert!(words.contains(both), "{words}");
+            }
+            let frame = screen.draw();
+            if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
+                let path = PathBuf::from(dir).join(format!("marked-{art}-{}.png", size.0));
+                fs::write(path, raster2d::png(&frame)).expect("written");
+            }
+        }
+    }
+}
+
+/// Medals that were kept before they were marked: those of which a game that is still there
+/// shows that it was won together are marked, and the others stand as they were.
+#[test]
+fn an_older_campaign_is_marked_as_far_as_its_games_show_it() {
+    use rt3play::launch::campaign::{Record, RECORD};
+    let temp = Temp::new("campaign-older");
+    let saves = temp.0.join("saves");
+    // A game of the campaign that ended so, and whether the bot sat there.
+    let game = |name: &str, map: &str, outcome: &str, together: bool| {
+        temp.noted(name, 0);
+        let note = saves.join(format!("{name}.note"));
+        let text = fs::read_to_string(&note).expect("a note");
+        let mut lines: Vec<&str> = text.lines().collect();
+        (lines[3], lines[5]) = (map, outcome);
+        fs::write(&note, lines.join("\n") + "\n").expect("written");
+        fs::write(saves.join(format!("{name}.campaign")), "of the campaign\n").expect("a sign");
+        if together {
+            let line = "{\"what\": \"gave\", \"first\": 0, \"by\": [], \"did\": [\"a tower\"]}\n";
+            fs::write(saves.join(format!("{name}.record")), line).expect("a record");
+        }
+    };
+    let (gold, silver) = ("gold medal won", "silver medal won");
+    game("britain-001", "Britain", gold, true);
+    game("britain-002", "Britain", silver, false);
+    // The same medal was won alone too.
+    game("texas-tea-001", "Texas Tea", gold, true);
+    game("texas-tea-002", "Texas Tea", gold, false);
+    // The one won together came to less than what is kept.
+    game("dutchlantis-001", "Dutchlantis", silver, true);
+    let before = "gold Britain\ngold Texas Tea\ngold Dutchlantis\nsilver Germantown\n";
+    fs::write(saves.join(RECORD), before).expect("an older file");
+    let check = || {
+        let record = Record::beside(&saves);
+        for (map, words) in [
+            ("Britain", "gold, together; silver alone"),
+            ("Texas Tea", "gold"),
+            ("Dutchlantis", "gold"),
+            ("Germantown", "silver"),
+        ] {
+            assert_eq!(record.best(map).words().as_deref(), Some(words), "{map}");
+        }
+    };
+    check();
+    // The page writes it down, and it holds when the games are gone.
+    let mut screen = launcher(temp.shelf(), Ok(temp.stub()));
+    click(&mut screen, Target::Campaign);
+    fs::remove_file(saves.join("britain-001.campaign")).expect("gone");
+    check();
+}
+
+/// The sheet at the end of a game of the campaign says what is kept there, and has room for it.
+#[test]
+fn the_sheet_at_the_end_says_what_the_campaign_keeps() {
+    let Some(home) = home() else { return };
+    let temp = Temp::new("campaign-end");
+    let mut screen = launcher(temp.shelf(), Ok(home));
+    click(&mut screen, Target::Campaign);
+    let mut started = start(&mut screen, Target::Play).expect("a game");
+    let (chrome, host) = (&mut started.chrome, &mut started.host);
+    chrome.close_briefing();
+    chrome.tell_campaign(Some(true));
+    let kept = "gold, together; silver alone";
+    chrome.tell_medal(Some(kept.to_string()));
+    for size in [(640, 480), (800, 600), (1280, 800), (2560, 1440)] {
+        rt3play::launch::resize(chrome, host, size);
+        let state = host.chrome_state(true);
+        chrome.set_outcome(None, Some("pending"));
+        chrome.set_outcome(Some("Gold medal"), Some("gold in January 1840"));
+        let words = chrome.medal_words();
+        let wanted = "In the campaign: gold, together; silver alone.";
+        assert_eq!(words.as_deref(), Some(wanted));
+        let spare = chrome.result_spare(&state).expect("the sheet is open");
+        assert!(spare >= 0, "{size:?}: {spare}");
+        let world = host.frame().expect("the world");
+        let frame = chrome.compose(&world, &state);
+        if let Some(dir) = std::env::var_os("RT3_SCENARIO_SHOTS") {
+            let path = PathBuf::from(dir).join(format!("end-{}.png", size.0));
+            fs::write(path, raster2d::png(&frame)).expect("written");
+        }
+    }
+    // A game that is not of the campaign says nothing of it.
+    chrome.tell_campaign(None);
+    assert_eq!(chrome.medal_words(), None);
 }
 
 /// A game that is begun on the page is of the campaign, and so is one that goes on from its
@@ -1408,7 +1551,12 @@ fn the_list_says_who_played() {
     let pair = &started.pair;
     pair.note_for_the_campaign(&session, Mark::Silver)
         .expect("noted");
-    assert_eq!(Record::beside(&saves).mark("Go West!"), Some(Mark::Silver));
+    let record = Record::beside(&saves);
+    assert_eq!(record.mark("Go West!"), Some(Mark::Silver));
+    // It counts, and is marked; the sheet at the end says the same.
+    let words = record.best("Go West!").words();
+    assert_eq!(words.as_deref(), Some("silver, together"));
+    assert_eq!(pair.kept_by_the_campaign(&session), words);
     let mut diary = Diary::default();
     diary.hand(&session, BOT_PLAYS);
     diary.save(&pair.checkpoint, 0).expect("written");
