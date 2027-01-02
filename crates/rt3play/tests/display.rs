@@ -53,7 +53,7 @@ fn the_program_without_arguments_opens_the_launcher() {
     let why = String::from_utf8_lossy(&output.stderr);
     assert!(
         said.contains(
-            "launcher: Play Go West!, Other, Play sandbox, Watch the bot, any, Continue, Watch, Graphics, RT3 1.05, Quit, Campaign: 16 scenarios, Recorded"
+            "launcher: Play Go West!, Other, Play sandbox, Watch the bot, any, Continue, Watch, You play alone: the bot cannot play this map, Graphics, RT3 1.05, Quit, Campaign: 16 scenarios, Recorded"
         ),
         "the launcher's targets are shown: {said}{why}"
     );

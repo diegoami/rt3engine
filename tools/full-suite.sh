@@ -41,9 +41,9 @@ run_one() {
   IFS=$'\t' read -r name kind program dir <<<"$1"
   id="$(basename "$dir")-$name-$kind"
   start=$(date +%s)
-  # The launcher's own window wants a display; without one its test skips itself.
+  # The program's own window wants a display; without one these tests skip themselves.
   local display=()
-  if [ "$name" = launcher ] && [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
+  if [[ "$name" = launcher || "$name" = display ]] && [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then
     display=(xvfb-run -a)
   fi
   # As cargo runs it: in its package's folder.
