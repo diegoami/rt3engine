@@ -79,10 +79,20 @@ What it does not ask, it does by itself, and tells you.
 
 ## Who decides what
 
-On the same page, **One by one** leads further. For lines, trains, industry, money and companies each you can say:
+On the same page, **One by one** leads further. For each of seven areas you can say who decides:
+
+| Area | What it is |
+|---|---|
+| Lines | New lines **with their first train**, stations at industry, second tracks, wires |
+| Trains | More trains on lines that stand, and sending, renewing and giving up those there are |
+| Industry | What is bought, built and sold |
+| Money | Loans, dividends, your company's own shares |
+| Companies | Offers to other companies, and their shares |
+| The medal | Rights, and what the medal asks beyond money. Its lines go by *Lines* |
+| Service | Water towers, maintenance sheds, idle track. The bot does this at first |
 
 - **The bot:** it does this without asking, and tells you.
-- **Ask me:** it proposes, and you choose, as far as it asks at all. So it is at first.
+- **Ask me:** it proposes, and you choose, as far as it asks at all. So it is at first for all but the service.
 - **I do:** the bot does nothing there, and does not ask.
 
 It holds from the next question on, and in your next game too. What the map itself asks is always yours to answer.

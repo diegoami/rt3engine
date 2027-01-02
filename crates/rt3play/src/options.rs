@@ -117,8 +117,35 @@ impl Decides {
     }
 }
 
-/// The areas that one decides in, in the order of [`Options::decides`].
-pub const AREAS: [&str; 5] = ["Lines", "Trains", "Industry", "Money", "Companies"];
+/// The areas that one decides in, in the order of [`Options::decides`], and what each is.
+pub const AREAS: [(&str, &str); 7] = [
+    (
+        "Lines",
+        "New lines with their first train, stations at industry, second tracks.",
+    ),
+    (
+        "Trains",
+        "More trains, and sending, renewing or giving up those there are.",
+    ),
+    ("Industry", "What is bought, built and sold."),
+    ("Money", "Loans, dividends and your company's own shares."),
+    ("Companies", "Offers to others, and their shares."),
+    (
+        "The medal",
+        "Rights, and what it asks beyond money; its lines go by Lines.",
+    ),
+    (
+        "Service",
+        "Water towers, maintenance sheds, and track that is idle.",
+    ),
+];
+
+/// Who decides at first: the bot looks after the service.
+const DECIDES: [Decides; 7] = {
+    let mut all = [Decides::Ask; 7];
+    all[6] = Decides::Bot;
+    all
+};
 
 const SPEEDS: [(Speed, &str, &str); 5] = [
     (Speed::VerySlow, "very-slow", "Very slow"),
@@ -176,7 +203,7 @@ pub struct Options {
     /// What the bot asks about when it plays beside the player.
     pub asks: Asks,
     /// Who decides in each of the [`AREAS`].
-    pub decides: [Decides; 5],
+    pub decides: [Decides; 7],
     /// The same of the short sounds.
     pub sounds: u32,
     /// The same of the spoken words.
@@ -247,7 +274,7 @@ impl Default for Options {
             records: true,
             plan_waits: false,
             asks: Asks::default(),
-            decides: [Decides::default(); 5],
+            decides: DECIDES,
             sounds: 100,
             speech: 100,
         }
@@ -434,6 +461,8 @@ mod tests {
                 Decides::Ask,
                 Decides::Me,
                 Decides::Bot,
+                Decides::Me,
+                Decides::Ask,
             ],
             sounds: 0,
             speech: 30,

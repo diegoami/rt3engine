@@ -341,7 +341,7 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
 }
 
 /// What the partner was told, kept for the test to read.
-type Heard = std::sync::Arc<std::sync::Mutex<Vec<(Asks, [Decides; 5])>>>;
+type Heard = std::sync::Arc<std::sync::Mutex<Vec<(Asks, [Decides; 7])>>>;
 
 /// A partner that is made up: it asks for the first line, and then does two small things by
 /// itself each month. Its lines are the game's, and its forecasts invented.
@@ -443,7 +443,7 @@ impl MadeUp {
 impl Partner for MadeUp {
     const LEVELS: bool = true;
 
-    fn decide(&mut self, asks: Asks, areas: [Decides; 5]) {
+    fn decide(&mut self, asks: Asks, areas: [Decides; 7]) {
         self.told.lock().expect("whole").push((asks, areas));
     }
 
@@ -725,11 +725,26 @@ fn the_others_come_one_by_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The bot itself keeps to who decides: in a year and a half it lays no line and asks of none
-/// where the player does that, and buys industry without a word where it is to. (The other way
-/// round it does not yet: what it does with money under *Lines* may be an industry, #776.)
+/// The bot itself keeps to who decides, either way round: in a year and a half it does nothing
+/// and asks of nothing where the player does that, and does the other without a word. And what it
+/// builds to look and takes back stands in no log.
 #[test]
 fn the_bot_keeps_to_who_decides() {
+    let (me, ask, bot) = (Decides::Me, Decides::Ask, Decides::Bot);
+    who_decides([me, bot, bot, ask, bot, bot, bot], |session| {
+        assert!(session.built_stations().is_empty() && session.trains().is_empty());
+        assert!(session.industries().iter().any(|one| one.owned.is_some()));
+    });
+    who_decides([bot, bot, me, ask, bot, bot, bot], |session| {
+        assert!(session.industries().iter().all(|one| one.owned.is_none()));
+        assert!(session.built_stations().len() > 1 && !session.trains().is_empty());
+        let orders = || session.orders().iter().map(|one| &one.order);
+        let back = orders().filter(|one| **one == SessionOrder::RemoveLastBuild);
+        assert!(back.count() > 0, "it looked somewhere");
+    });
+}
+
+fn who_decides(decides: [Decides; 7], holds: impl Fn(&Session)) {
     let dir = std::env::temp_dir().join(format!("rt3play-who-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a directory");
     let Some(window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
@@ -742,14 +757,13 @@ fn the_bot_keeps_to_who_decides() {
         beside,
         now: 0,
     };
-    let (me, bot) = (Decides::Me, Decides::Bot);
     let options = rt3play::options::Options {
         new_engines: false,
         new_industry: false,
         new_recipes: false,
         records: false,
         yearly_ledger: false,
-        decides: [me, bot, bot, Decides::Ask, bot],
+        decides,
         ..both.window.chrome.options()
     };
     both.window.chrome.set_options(options);
@@ -763,14 +777,22 @@ fn the_bot_keeps_to_who_decides() {
         if both.asks() {
             let view = both.window.chrome.plan().expect("asked");
             println!("{} {}", view.when, view.ask);
-            let words = ["Where to put money", "An industry", "Trains"];
+            let words = ["Where to put", "An industry", "Trains"];
             assert!(!words.iter().any(|one| view.ask.starts_with(one)));
             both.take();
         }
     }
+    both.window.host.read_log();
     let session = both.window.host.session();
-    assert!(session.built_stations().is_empty() && session.trains().is_empty());
-    assert!(session.industries().iter().any(|one| one.owned.is_some()));
+    holds(session);
+    let log = both.window.host.log();
+    let log = log.borrow();
+    let told = log.events().iter().map(|one| &one.words);
+    let told = told
+        .filter(|words| words.starts_with("A station at"))
+        .count();
+    assert_eq!(told, session.built_stations().len());
+    drop(log);
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -794,7 +816,9 @@ fn one_says_what_the_bot_asks_about() {
     both.window.chrome.set_plan(None);
     both.until("the bot asks", Both::asks);
     let last = || *told.lock().expect("whole").last().expect("told");
-    assert_eq!(last(), (Asks::Large, [Decides::Ask; 5]));
+    let first = both.window.chrome.options().decides;
+    assert_eq!(first[..6], [Decides::Ask; 6]);
+    assert_eq!(last(), (Asks::Large, first));
     let deciding = Control::Plan(PlanDo::Deciding);
     let words = both.window.chrome.label_of(deciding).expect("at the foot");
     assert_eq!(words, "Asks about: the large things");
@@ -820,7 +844,7 @@ fn one_says_what_the_bot_asks_about() {
     both.click(Control::Plan(PlanDo::Decide(1, Decides::Bot)));
     both.click(Control::Plan(PlanDo::Decide(3, Decides::Me)));
     both.click(Control::Plan(PlanDo::Decided));
-    let mut areas = [Decides::Ask; 5];
+    let mut areas = first;
     (areas[1], areas[3]) = (Decides::Bot, Decides::Me);
     both.poll(Vec::new());
     let options = both.window.chrome.options();

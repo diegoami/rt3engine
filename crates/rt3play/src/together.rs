@@ -38,7 +38,7 @@ pub trait Partner {
     /// Whether it can be told how much it asks ([`crate::options::Asks`]).
     const LEVELS: bool = false;
     /// How much it asks from the next question on, and who decides in each area.
-    fn decide(&mut self, _asks: Asks, _areas: [Decides; 5]) {}
+    fn decide(&mut self, _asks: Asks, _areas: [Decides; 7]) {}
     /// What it has to know again when the game is opened the next time, as text.
     fn keep(&self) -> Option<String> {
         None
@@ -71,13 +71,15 @@ impl Partner for TheBot {
         self.bot.more(id)
     }
 
-    fn decide(&mut self, asks: Asks, areas: [Decides; 5]) {
+    fn decide(&mut self, asks: Asks, areas: [Decides; 7]) {
         let all = [
             Area::Lines,
             Area::Trains,
             Area::Industry,
             Area::Money,
             Area::Companies,
+            Area::Goal,
+            Area::Service,
         ];
         for (area, who) in all.into_iter().zip(areas) {
             let who = match who {
@@ -108,7 +110,7 @@ enum Ask {
     Nudge(Id, usize, Vec<Nudge>),
     Answer(Box<Session>, Id, Answer),
     Keep,
-    Decide(Asks, [Decides; 5]),
+    Decide(Asks, [Decides; 7]),
 }
 
 enum Told {
@@ -273,7 +275,7 @@ pub struct Beside {
     kept: Option<String>,
     /// It can be told how much it asks, and what it was told last.
     levels: bool,
-    decided: Option<(Asks, [Decides; 5])>,
+    decided: Option<(Asks, [Decides; 7])>,
 }
 
 impl Beside {

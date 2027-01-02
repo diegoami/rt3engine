@@ -112,7 +112,7 @@ impl Chrome {
                 // The three stand under each other, at the right.
                 let all = Decides::ALL.map(|one| (one, self.brass_width(one.words(), h)));
                 let wide: i64 = all.iter().map(|(_, w)| w + gap / 2).sum();
-                for (nth, area) in AREAS.iter().enumerate() {
+                for (nth, (area, what)) in AREAS.iter().enumerate() {
                     let mut x = panel.right() - pad - wide + gap / 2;
                     for (one, w) in all {
                         buttons.push(button(PlanDo::Decide(nth, one), one.words(), x, y));
@@ -124,8 +124,10 @@ impl Chrome {
                         w: inner - wide,
                         h,
                     };
-                    rows.push((row, vec![area.to_string()]));
-                    y += h + gap / 2;
+                    let mut lines = vec![area.to_string()];
+                    lines.extend(self.skin.wrap(&self.board, Face::Body, what, inner));
+                    y += h + (lines.len() as i64 - 1) * line + gap / 2;
+                    rows.push((row, lines));
                 }
                 "I do: the bot does nothing there, and does not ask."
             }
@@ -190,6 +192,9 @@ impl Chrome {
             if !asks {
                 let y = row.y + (row.h - line) / 2;
                 write(frame, &lines[0], row.x, y, INK);
+                for (at, words) in lines[1..].iter().enumerate() {
+                    write(frame, words, row.x, row.bottom() + at as i64 * line, MUTED);
+                }
                 continue;
             }
             let control = Control::Plan(PlanDo::About(Asks::ALL[nth]));
