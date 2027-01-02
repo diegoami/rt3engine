@@ -10,9 +10,10 @@ use engine::track::distance;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
 };
-use rt3play::chrome::{Control, PlanDo, PlanOption, PlanView, Roll};
+use rt3play::chrome::{Control, MenuDo, MenuPage, PlanDo, PlanOption, PlanView, Roll, Who};
 use rt3play::host::planned::Planned;
 use rt3play::keys::PlanKey;
+use rt3play::options::{Asks, Decides};
 use rt3play::together::{Beside, Partner};
 use rt3play::HostKey;
 
@@ -337,12 +338,17 @@ fn the_plan_of_the_month_is_drawn_at_three_sizes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What the partner was told, kept for the test to read.
+type Heard = std::sync::Arc<std::sync::Mutex<Vec<(Asks, [Decides; 5])>>>;
+
 /// A partner that is made up: it asks for the first line, and then does two small things by
 /// itself each month. Its lines are the game's, and its forecasts invented.
 struct MadeUp {
     asked: usize,
     choices: Vec<Choice>,
     thought: std::time::Duration,
+    /// What it was told of how much it asks, and who decides.
+    told: Heard,
 }
 
 /// The orders that [`line`] gave, and what they come to.
@@ -414,6 +420,7 @@ impl MadeUp {
                 wait,
             ],
             thought: std::time::Duration::from_millis(30),
+            told: Default::default(),
         }
     }
 
@@ -429,6 +436,12 @@ impl MadeUp {
 }
 
 impl Partner for MadeUp {
+    const LEVELS: bool = true;
+
+    fn decide(&mut self, asks: Asks, areas: [Decides; 5]) {
+        self.told.lock().expect("whole").push((asks, areas));
+    }
+
     fn go_on(&mut self, session: &Session) -> Turn {
         std::thread::sleep(self.thought);
         self.asked += 1;
@@ -621,6 +634,131 @@ fn a_line_is_changed_and_taken_and_the_game_goes_on() {
     });
     both.click(Control::Plan(PlanDo::Did));
     shot(&mut both.window, "wired-did");
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The bot itself keeps to who decides: in a year and a half it lays no line and asks of none
+/// where the player does that, and buys industry without a word where it is to. (The other way
+/// round it does not yet: what it does with money under *Lines* may be an industry, #776.)
+#[test]
+fn the_bot_keeps_to_who_decides() {
+    let dir = std::env::temp_dir().join(format!("rt3play-who-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map(&dir, "British Isles", (WIDTH, HEIGHT), true) else {
+        eprintln!("RT3_HOME unset; skipping who decides");
+        return;
+    };
+    let beside = Beside::of_the_bot(window.host.session(), None).expect("it can play along");
+    let mut both = Both {
+        window,
+        beside,
+        now: 0,
+    };
+    let (me, bot) = (Decides::Me, Decides::Bot);
+    let options = rt3play::options::Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        records: false,
+        yearly_ledger: false,
+        decides: [me, bot, bot, Decides::Ask, bot],
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Start);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    let month = |both: &Both| both.window.host.session().month();
+    while month(&both) < 18 {
+        both.until("it asks, or the time is over", |both| {
+            both.asks() || month(both) >= 18
+        });
+        if both.asks() {
+            let view = both.window.chrome.plan().expect("asked");
+            println!("{} {}", view.when, view.ask);
+            let words = ["Where to put money", "An industry", "Trains"];
+            assert!(!words.iter().any(|one| view.ask.starts_with(one)));
+            both.click(TAKE);
+        }
+    }
+    let session = both.window.host.session();
+    assert!(session.built_stations().is_empty() && session.trains().is_empty());
+    assert!(session.industries().iter().any(|one| one.owned.is_some()));
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// How much the bot asks, and who decides what, is set from the plan, from the bar and from
+/// the options; the bot is told, and the question that is open stays.
+#[test]
+fn one_says_what_the_bot_asks_about() {
+    let Some((mut both, dir)) = both("asks") else {
+        return;
+    };
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (made, heard) = (
+        MadeUp::of(both.window.host.session()),
+        std::sync::Arc::clone(&told),
+    );
+    both.beside = Beside::with(move || MadeUp {
+        told: heard,
+        ..made
+    });
+    both.window.chrome.set_plan(None);
+    both.until("the bot asks", Both::asks);
+    let last = || *told.lock().expect("whole").last().expect("told");
+    assert_eq!(last(), (Asks::Large, [Decides::Ask; 5]));
+    let deciding = Control::Plan(PlanDo::Deciding);
+    let words = both.window.chrome.label_of(deciding).expect("at the foot");
+    assert_eq!(words, "Asks about: the large things");
+    both.click(deciding);
+    for size in [(640, 480), (1366, 768), (2560, 1440), (WIDTH, HEIGHT)] {
+        let (chrome, host) = (&mut both.window.chrome, &mut both.window.host);
+        rt3play::launch::resize(chrome, host, size);
+        for page in ["asks", "areas"] {
+            settle(&mut both.window, both.now);
+            shot(&mut both.window, &format!("{page}-{}", size.0));
+            let cut = both.window.chrome.skin().cut();
+            assert!(cut.is_empty(), "{page} at {size:?}: {cut:?}");
+            let cramped = both.window.chrome.skin().cramped();
+            assert!(cramped.is_empty(), "{page} at {size:?}: {cramped:?}");
+            let panel = both.window.chrome.plan_rect().expect("open");
+            assert!(panel.bottom() <= both.window.chrome.viewport().bottom());
+            both.now += 100;
+            both.click(deciding);
+        }
+    }
+    both.click(Control::Plan(PlanDo::About(Asks::Medal)));
+    both.click(deciding);
+    both.click(Control::Plan(PlanDo::Decide(1, Decides::Bot)));
+    both.click(Control::Plan(PlanDo::Decide(3, Decides::Me)));
+    both.click(Control::Plan(PlanDo::Decided));
+    let mut areas = [Decides::Ask; 5];
+    (areas[1], areas[3]) = (Decides::Bot, Decides::Me);
+    both.poll(Vec::new());
+    let options = both.window.chrome.options();
+    assert_eq!((options.asks, options.decides), (Asks::Medal, areas));
+    // The bot hears it before the next thing it is asked, and its question is still there.
+    assert!(both.asks() && both.window.chrome.rect_of(TAKE).is_some());
+    both.click(TAKE);
+    both.until("the line is built", |both| both.built() == 2);
+    assert_eq!(last(), (Asks::Medal, areas));
+    // The bar's button leads there too where nothing is asked, and Esc closes it.
+    rt3play::launch::resize(&mut both.window.chrome, &mut both.window.host, (1366, 768));
+    both.window.chrome.tell_partner(true);
+    both.click(Control::Who(Who::Together));
+    assert!(both.window.chrome.label_of(deciding).is_some());
+    both.poll(vec![HostKey::Escape]);
+    assert!(both.window.chrome.label_of(deciding).is_none());
+    // And the options.
+    for page in [MenuPage::Main, MenuPage::Options, MenuPage::Windows] {
+        both.click(Control::Menu(MenuDo::Show(page)));
+    }
+    settle(&mut both.window, both.now);
+    shot(&mut both.window, "asks-options");
+    both.click(Control::Menu(MenuDo::Deciding));
+    assert!(!both.window.chrome.menu_open());
+    assert!(both.window.chrome.label_of(deciding).is_some());
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -14,6 +14,7 @@ use engine::session::StationSize;
 
 use super::{Control, List, MapMove, MenuDo, MenuPage, PlanDo, Viewing, Who};
 use crate::clock::Speed;
+use crate::options::Decides;
 use crate::railway::{BankPage, LedgerPage, WorksPage};
 use crate::Projection;
 
@@ -1316,6 +1317,17 @@ pub(super) fn help(control: Control) -> (&'static str, &'static str) {
             ),
         },
         Control::Plan(what) => match what {
+            PlanDo::Deciding => (
+                "What the bot asks about",
+                "How much it asks you, and who decides what. The button Together leads there too.",
+            ),
+            PlanDo::About(_) => ("Ask me about this", "From the next question on."),
+            PlanDo::Decide(_, who) => match who {
+                Decides::Bot => ("The bot decides", "It does this without asking, and tells you."),
+                Decides::Ask => ("Ask me", "It proposes, and you choose."),
+                Decides::Me => ("I do this", "The bot does nothing here, and does not ask."),
+            },
+            PlanDo::Decided => ("Done", "Back to the map, or to what the bot asks. (Esc)"),
             PlanDo::Scroll(_) => ("Read on", "More of what it does. The wheel does it too."),
             PlanDo::Show(_) => ("Look at this one", "On the map, and why. A year is after fuel, upkeep and an industry's costs, before interest."),
             PlanDo::Take => (

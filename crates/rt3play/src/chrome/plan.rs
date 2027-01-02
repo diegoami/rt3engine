@@ -9,6 +9,7 @@ use raster2d::{Frame, Rgb};
 use super::bars::{Bar, Roll};
 use super::paint::{self, Look, INK, MUTED, NOTE, PAID, WOOD_EDGE};
 use crate::keys::PlanKey;
+use crate::options::{Asks, Decides};
 
 use super::{Chrome, Control, Placed, Rect};
 use crate::skin::Face;
@@ -84,6 +85,14 @@ pub enum PlanDo {
     GoOn,
     /// Opens the list of what the bot did by itself, and closes it.
     Did,
+    /// Opens the page on what the bot asks about, and turns to its other page.
+    Deciding,
+    /// Has it ask about so much.
+    About(Asks),
+    /// Says who decides in an area, by its place.
+    Decide(usize, Decides),
+    /// Closes that page.
+    Decided,
     /// Makes the panel a strip, and the strip a panel.
     Fold,
 }
@@ -178,6 +187,7 @@ impl Chrome {
             (self.plan, self.plan_answer) = (None, None);
             self.plan_desk = PlanDesk::default();
             self.plan_did.clear();
+            self.deciding = None;
             self.ask_again();
         }
         self.together = together;
@@ -241,7 +251,8 @@ impl Chrome {
 
     /// Whether the panel itself is open.
     pub(super) fn plan_opens(&self) -> bool {
-        self.plan.is_some() && !self.plan_desk.folded && !self.plan_desk.mine && !self.bare()
+        let open = !self.plan_desk.folded && !self.plan_desk.mine && !self.bare();
+        self.plan.is_some() && open && self.deciding.is_none()
     }
 
     pub(super) fn plan_has(&self, nth: usize) -> bool {
@@ -318,6 +329,23 @@ impl Chrome {
 
     /// Does what can be done here; the rest is for who asks.
     pub(super) fn do_in_plan(&mut self, what: PlanDo) {
+        match what {
+            PlanDo::Deciding => return self.turn_deciding(),
+            PlanDo::Decided => {
+                self.deciding = None;
+                return;
+            }
+            PlanDo::About(_) | PlanDo::Decide(..) => {
+                let mut options = self.options();
+                match what {
+                    PlanDo::About(asks) => options.asks = asks,
+                    PlanDo::Decide(area, who) => options.decides[area] = who,
+                    _ => {}
+                }
+                return self.set_options(options);
+            }
+            _ => {}
+        }
         let desk = &mut self.plan_desk;
         // What nobody has seen is not paid by one click.
         let sure = std::mem::replace(&mut desk.sure, what == PlanDo::TakeAll);
@@ -355,7 +383,7 @@ impl Chrome {
 
     /// The bar beside the lines of the one in hand.
     pub(super) fn plan_bar(&self) -> Option<Bar> {
-        self.plan_parts()?.bar
+        self.plan_parts().filter(|_| self.deciding.is_none())?.bar
     }
 
     pub(super) fn plan_rolls_to(&mut self, first: usize) {
@@ -364,7 +392,10 @@ impl Chrome {
 
     /// The panel, or its strip.
     pub fn plan_rect(&self) -> Option<Rect> {
-        self.plan_parts().map(|parts| parts.panel)
+        match self.deciding_page() {
+            Some(page) => Some(page.panel),
+            None => self.plan_parts().map(|parts| parts.panel),
+        }
     }
 
     fn plan_parts(&self) -> Option<Parts> {
@@ -563,7 +594,7 @@ impl Chrome {
         // Of many lines so many show that the rest of the card and the buttons have room.
         let mut bar = None;
         if !one.lines.is_empty() && !self.plan_desk.changing {
-            let rest = 5 * line + 3 * h + 4 * gap;
+            let rest = 5 * line + 4 * h + 5 * gap;
             let room = usize::try_from((bottom - rest - y) / line).unwrap_or(0);
             let most = room.clamp(3, 8);
             let wrap = |w: i64| {
@@ -687,6 +718,13 @@ impl Chrome {
             x = placed.rect.right() + gap;
             buttons.push(placed);
         }
+        // What it asks about stands beside them where it has room.
+        let mut asks_about = button(PlanDo::Deciding, &self.deciding_label(), x, y);
+        if asks_about.rect.right() > panel.right() - pad {
+            y += h + gap / 2;
+            (asks_about.rect.x, asks_about.rect.y) = (left, y);
+        }
+        buttons.push(asks_about);
         y += h + gap / 2;
         let (did, end) = self.did_lines(panel, y, &mut buttons);
         words.extend(did);
@@ -804,7 +842,10 @@ impl Chrome {
     }
 
     pub(super) fn plan_buttons(&self) -> Vec<Placed> {
-        self.plan_parts().map_or(Vec::new(), |parts| parts.buttons)
+        match self.deciding_page() {
+            Some(page) => page.buttons,
+            None => self.plan_parts().map_or(Vec::new(), |parts| parts.buttons),
+        }
     }
 
     /// An answer to a question of the map, in lines as wide as its row has room for.
@@ -935,6 +976,9 @@ impl Chrome {
     }
 
     pub(super) fn draw_plan(&self, frame: &mut Frame) {
+        if let Some(page) = self.deciding_page() {
+            return self.draw_deciding(frame, &page);
+        }
         let Some(parts) = self.plan_parts() else {
             return;
         };

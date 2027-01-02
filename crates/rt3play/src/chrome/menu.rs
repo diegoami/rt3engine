@@ -76,6 +76,8 @@ pub enum MenuDo {
     NewRecipes,
     Records,
     PlanWaits,
+    /// Opens the page on what the bot asks about.
+    Deciding,
     AnyLocomotive,
     Breakdowns,
     NoGrowth,
@@ -314,6 +316,10 @@ impl Chrome {
             MenuDo::NewIndustry => {
                 self.menu.options.new_industry = !self.menu.options.new_industry;
             }
+            MenuDo::Deciding => {
+                self.do_in_menu(MenuDo::GoOn, host, clock, now_ms);
+                self.open_deciding();
+            }
             MenuDo::PlanWaits => {
                 self.menu.options.plan_waits = !self.menu.options.plan_waits;
             }
@@ -394,6 +400,9 @@ impl Chrome {
                 Some(_) => Control::LeaveAsking,
                 None => Control::CloseBank,
             });
+        }
+        if self.deciding_page().is_some() {
+            return Some(Control::Plan(PlanDo::Decided));
         }
         if self.plan_opens() {
             return Some(Control::Plan(PlanDo::Fold));
@@ -547,7 +556,7 @@ impl Chrome {
         } else {
             "Stays shut"
         };
-        vec![
+        let mut all = vec![
             (
                 "The ledger as a year ends".to_string(),
                 vec![(MenuDo::YearlyLedger, ledger.to_string())],
@@ -571,7 +580,15 @@ impl Chrome {
                     if set.plan_waits { "Goes on" } else { "Stops" }.to_string(),
                 )],
             ),
-        ]
+        ];
+        if self.together {
+            let words = self.deciding_label();
+            all.push((
+                "The bot beside you".to_string(),
+                vec![(MenuDo::Deciding, words)],
+            ));
+        }
+        all
     }
 
     /// The lines of the page for the sound. Those without buttons tell how it stands.

@@ -860,7 +860,7 @@ impl Chrome {
     }
 
     /// A lamp: a lit disc, or a dark one with a ring.
-    fn lamp(&self, frame: &mut Frame, x: i64, y: i64, lit: bool) {
+    pub(super) fn lamp(&self, frame: &mut Frame, x: i64, y: i64, lit: bool) {
         let radius = self.art(10.0).max(3);
         for row in -radius..=radius {
             for col in -radius..=radius {

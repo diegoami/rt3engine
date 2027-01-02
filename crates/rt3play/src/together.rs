@@ -12,13 +12,14 @@ use client_core::Tool;
 use engine::session::{ScenarioDate, Session, SessionOrder};
 use rt3ctl::player;
 use rt3ctl::player::together::{
-    Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn,
+    Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, Together, TrainOf, Turn, Who,
 };
 
 use crate::chrome::{Chrome, Control, List, PlanDo, PlanOption, PlanView};
 use crate::clock::SessionClock;
 use crate::host::money;
 use crate::host::planned::Planned;
+use crate::options::{Asks, Decides};
 use crate::railway::BankPage;
 use crate::SessionHost;
 
@@ -29,6 +30,10 @@ pub trait Partner {
     /// What a changed choice comes to. Decides nothing.
     fn nudge(&self, id: &Id, choice: usize, nudges: &[Nudge]) -> Result<Choice, Refused>;
     fn answer(&mut self, session: &Session, id: &Id, answer: Answer) -> Result<Turn, Refused>;
+    /// Whether it can be told how much it asks ([`crate::options::Asks`]).
+    const LEVELS: bool = false;
+    /// How much it asks from the next question on, and who decides in each area.
+    fn decide(&mut self, _asks: Asks, _areas: [Decides; 5]) {}
     /// What it has to know again when the game is opened the next time, as text.
     fn keep(&self) -> Option<String> {
         None
@@ -48,6 +53,24 @@ impl Partner for Together {
         Together::answer(self, session, id, answer)
     }
 
+    fn decide(&mut self, _asks: Asks, areas: [Decides; 5]) {
+        let all = [
+            Area::Lines,
+            Area::Trains,
+            Area::Industry,
+            Area::Money,
+            Area::Companies,
+        ];
+        for (area, who) in all.into_iter().zip(areas) {
+            let who = match who {
+                Decides::Bot => Who::Bot,
+                Decides::Ask => Who::Ask,
+                Decides::Me => Who::Me,
+            };
+            Together::who(self, area, who);
+        }
+    }
+
     fn keep(&self) -> Option<String> {
         Some(Together::keep(self).to_string())
     }
@@ -58,6 +81,7 @@ enum Ask {
     Nudge(Id, usize, Vec<Nudge>),
     Answer(Box<Session>, Id, Answer),
     Keep,
+    Decide(Asks, [Decides; 5]),
 }
 
 enum Told {
@@ -215,6 +239,9 @@ pub struct Beside {
     seen: Option<usize>,
     /// What it has to know again, to be written beside the game.
     kept: Option<String>,
+    /// It can be told how much it asks, and what it was told last.
+    levels: bool,
+    decided: Option<(Asks, [Decides; 5])>,
 }
 
 impl Beside {
@@ -226,6 +253,10 @@ impl Beside {
             let mut partner = make();
             for one in asked {
                 let answer = match one {
+                    Ask::Decide(asks, areas) => {
+                        partner.decide(asks, areas);
+                        continue;
+                    }
                     Ask::GoOn(session) => Told::Turn(Ok(partner.go_on(&session))),
                     Ask::Nudge(id, nth, nudges) => {
                         Told::Choice(nth, Box::new(partner.nudge(&id, nth, &nudges)))
@@ -254,6 +285,8 @@ impl Beside {
             apart: false,
             seen: None,
             kept: None,
+            levels: P::LEVELS,
+            decided: None,
         }
     }
 
@@ -298,6 +331,13 @@ impl Beside {
         now_ms: u64,
     ) {
         chrome.play_together(true);
+        chrome.tell_levels(self.levels);
+        let options = chrome.options();
+        let decided = Some((options.asks, options.decides));
+        if self.decided != decided {
+            self.decided = decided;
+            let _ = self.ask.send(Ask::Decide(options.asks, options.decides));
+        }
         match self.told.try_recv() {
             Ok(Told::Kept(kept)) => self.kept = kept,
             Ok(Told::Turn(turn)) => self.take_turn(turn, chrome, host, now_ms),

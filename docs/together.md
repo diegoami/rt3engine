@@ -64,9 +64,19 @@ Water towers and maintenance sheds where trains need them, and idle track that i
 
 Trains that **you** buy or send are yours: the bot leaves them alone.
 
+## Who decides what
+
+Click **Who decides what** at the foot of the panel, or *Together* in the bar while you play together. For lines, trains, industry, money and companies each you can say:
+
+- **The bot:** it does this without asking, and tells you.
+- **Ask me:** it proposes, and you choose. So it is at first.
+- **I do:** the bot does nothing there, and does not ask.
+
+It holds from the next question on, and in your next game too. What the map itself asks is always yours to answer.
+
 ## What it never does
 
-- It asks before it lays a line, buys a train or industry, borrows, or deals in shares.
+- Where you left it at *Ask me*, it lays no line, buys no train or industry, borrows nothing and deals in no shares without asking.
 - It knows no more than you could find out yourself: nothing of what the map still has in store.
 - It offers nothing that the game would refuse on that day.
 - Its figures are forecasts. They can be wrong.
