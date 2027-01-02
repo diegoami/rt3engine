@@ -1044,6 +1044,7 @@ impl Skin {
     /// than `room` pixels. A word wider than a line stands alone on its
     /// own.
     pub fn wrap(&self, board: &Board, face: Face, words: &str, room: i64) -> Vec<String> {
+        let words = &*text::spelled(words);
         let mut lines = Vec::new();
         for paragraph in words.lines() {
             let mut line = String::new();

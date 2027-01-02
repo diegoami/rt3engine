@@ -15,7 +15,7 @@
 
 Of the 41 new games none has a lost letter in its state (tested).
 
-**Left as they are:** three towns of *Dutchlantis* have a space at their end (*Ijsvogel*, *L'eau Profondément*, *Ontwoekeren*), which makes two spaces in a sentence. *Louisville* on two maps and *South Bend* on one have invisible control characters before the name. They are found by those names.
+**Cut off where a name is drawn, and nowhere in the state:** three towns of *Dutchlantis* have a space at their end (*Ijsvogel*, *L'eau Profondément*, *Ontwoekeren*), which made two spaces in a sentence or one before a stop. *Louisville* on two maps and *South Bend* on one have invisible control characters before the name. They are found by those names, and `rt3ctl`'s report has them so (`text::spelled` in rt3play).
 
 ## What the lost letter did
 
