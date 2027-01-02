@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use engine::session::{Session, SessionOrder, StationSize};
+use engine::session::{Outcome, Session, SessionOrder, StationSize};
 use engine::track::distance;
 use rt3ctl::player::together::{
     Answer, Area, Choice, Id, Kind, Nudge, Proposal, Refused, TrainOf, Turn,
@@ -862,6 +862,205 @@ fn five_years_are_played_together_with_the_bot() {
         session.outcome(),
     );
     assert!(asked > 0);
+    drop(both);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+impl Both {
+    /// Closes the game while it asks, and opens it again: the bot is there with the same question.
+    fn close_and_open(&mut self, dir: &std::path::Path) {
+        let asked = self.window.chrome.plan().expect("asked").clone();
+        let known = (0..400).find_map(|_| {
+            self.poll(Vec::new());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            self.beside.take_kept()
+        });
+        let known = known.expect("what it knows");
+        let options = self.window.chrome.options();
+        self.click(Control::Save);
+        let digest = self.window.host.session().state_digest();
+        // The old window goes first: its locks are on the game.
+        self.window = Window::new();
+        self.window = Installed::resume(dir, WIDTH, HEIGHT).expect("it opens again");
+        let session = self.window.host.session();
+        assert_eq!(session.state_digest(), digest);
+        self.beside = Beside::of_the_bot(session, Some(&known)).expect("it plays on");
+        self.window.chrome.set_options(options);
+        self.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+        self.until("it asks again", Both::asks);
+        let again = self.window.chrome.plan().expect("asked");
+        assert_eq!(
+            (&again.ask, &again.options),
+            (&asked.ask, &asked.options),
+            "the same question"
+        );
+    }
+
+    /// Builds the line of an option by hand: two stations, the track between them and a train,
+    /// all with the mouse.
+    fn build_it(&mut self, nth: usize) {
+        let planned = self.window.host.planned()[nth].clone();
+        let (stations, trains) = {
+            let session = self.window.host.session();
+            (session.built_stations().len(), session.trains().len())
+        };
+        self.click(Control::Plan(PlanDo::Show(nth)));
+        self.click(Control::Plan(PlanDo::Myself));
+        assert_eq!(self.window.host.core().tool(), client_core::Tool::Station);
+        for at in &planned.stations {
+            let there = self.window.chrome.overview_pixel(*at);
+            let (x, y) = there.expect("on the small map");
+            self.now += 100;
+            self.window.click((x as f32, y as f32), self.now);
+            self.poll(Vec::new());
+            let at = in_view(&self.window, *at, true);
+            self.now += 100;
+            self.window.click(at, self.now);
+            self.poll(Vec::new());
+        }
+        let session = self.window.host.session();
+        assert_eq!(session.built_stations().len(), stations + 2);
+        let ids: Vec<usize> = session.built_stations()[stations..]
+            .iter()
+            .map(|one| one.id)
+            .collect();
+        shot(&mut self.window, "won-mine");
+        self.click(Control::Tool(client_core::Tool::Track));
+        self.click(Control::Route);
+        let paths = self.window.host.session().network().paths().len();
+        assert!(paths > 0, "{:?}", self.window.host.notice());
+        self.click(Control::Tool(client_core::Tool::Train));
+        self.click(Control::Buy);
+        for id in ids {
+            self.click(Control::AddStop(id));
+        }
+        self.click(Control::Dispatch);
+        let bought = self.window.host.session().trains().len();
+        assert_eq!(bought, trains + 1, "{:?}", self.window.host.notice());
+        self.click(Control::Plan(PlanDo::GoOn));
+    }
+}
+
+/// A scenario is won together with the bot, from its first day to the medal, by the mouse
+/// alone. On the way the player builds a line of their own, takes what the bot would not,
+/// changes a train, says No, and closes the game at a question; then they take what the bot
+/// says. `RT3_WON_MAP` and `RT3_WON_SEED` name another game.
+#[test]
+fn a_scenario_is_won_together_with_the_bot() {
+    let map = std::env::var("RT3_WON_MAP").unwrap_or("South East USA".to_string());
+    let seed = std::env::var("RT3_WON_SEED").ok();
+    let seed: u64 = seed.and_then(|seed| seed.parse().ok()).unwrap_or(301);
+    let dir = std::env::temp_dir().join(format!("rt3play-won-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let Some(window) = Installed::open_map_of(&dir, &map, (WIDTH, HEIGHT), (true, seed)) else {
+        eprintln!("RT3_HOME unset; skipping a scenario won together");
+        return;
+    };
+    let beside = Beside::of_the_bot(window.host.session(), None).expect("it can play along");
+    let mut both = Both {
+        window,
+        beside,
+        now: 0,
+    };
+    both.click(Control::Start);
+    let options = rt3play::options::Options {
+        new_engines: false,
+        new_industry: false,
+        new_recipes: false,
+        records: false,
+        yearly_ledger: false,
+        ..both.window.chrome.options()
+    };
+    both.window.chrome.set_options(options);
+    both.click(Control::Speed(rt3play::clock::Speed::VeryFast));
+    // What is still to be done once, in this order, each as soon as a question allows it.
+    let mut to_do = vec!["build", "close", "another", "change", "no"];
+    let mut asked = 0;
+    let over = |both: &Both| both.window.host.session().outcome() != Outcome::Pending;
+    loop {
+        both.until("it asks, or the game is decided", |both| {
+            both.asks() || over(both)
+        });
+        both.poll(Vec::new());
+        if over(&both) {
+            break;
+        }
+        if !both.asks() {
+            continue;
+        }
+        asked += 1;
+        let view = both.window.chrome.plan().expect("asked").clone();
+        let lines: Vec<bool> = (both.window.host.planned().iter())
+            .map(|one| !one.lines.is_empty() && one.stations.len() == 2)
+            .collect();
+        let line = lines.iter().position(|line| *line);
+        let knobs = view.options.iter().position(|one| !one.knobs.is_empty());
+        let money = view.options.len() > 2;
+        let done = match to_do.first().copied() {
+            Some("build") if line.is_some() => {
+                both.build_it(line.expect("a line"));
+                "build"
+            }
+            Some("close") => {
+                both.close_and_open(&dir);
+                both.click(TAKE);
+                "close"
+            }
+            Some("another") if money => {
+                both.click(Control::Plan(PlanDo::Show(1)));
+                shot(&mut both.window, "won-another");
+                both.click(TAKE);
+                "another"
+            }
+            Some("change") if knobs.is_some() => {
+                let nth = knobs.expect("a train");
+                both.click(Control::Plan(PlanDo::Show(nth)));
+                both.click(Control::Plan(PlanDo::Change));
+                let all = &view.options[nth].knobs;
+                let cars = all.iter().position(|[what, _]| what == "Cars");
+                let cars = cars.expect("a train has cars");
+                both.click(Control::Plan(PlanDo::Less(cars)));
+                both.until("it is reckoned", |both| !both.beside.reckons());
+                let now = both.window.chrome.plan().expect("asked").options[nth].clone();
+                assert_ne!(
+                    now.knobs[cars],
+                    all[cars],
+                    "{:?}",
+                    both.window.chrome.banner()
+                );
+                shot(&mut both.window, "won-changed");
+                both.click(TAKE);
+                "change"
+            }
+            Some("no") if money => {
+                both.click(Control::Plan(PlanDo::None));
+                "no"
+            }
+            _ => {
+                both.click(TAKE);
+                ""
+            }
+        };
+        both.until("it goes on", |both| !both.beside.thinks());
+        let banner = both.window.chrome.banner().unwrap_or_default().to_string();
+        assert!(!banner.starts_with("The bot could not"), "{banner}");
+        if !done.is_empty() {
+            to_do.remove(0);
+            println!("{done}: {}, {} {banner}", view.when, view.ask);
+        }
+    }
+    let session = both.window.host.session();
+    println!(
+        "{map} {seed}: {}; {asked} times asked, {} stations, {} trains; left to do {to_do:?}",
+        session.outcome().describe(),
+        session.built_stations().len(),
+        session.trains().len(),
+    );
+    assert!(matches!(session.outcome(), Outcome::Medal { .. }));
+    assert!(to_do.is_empty(), "{to_do:?}");
+    both.poll(Vec::new());
+    assert!(both.window.chrome.result_open());
+    shot(&mut both.window, "won-medal");
     drop(both);
     let _ = std::fs::remove_dir_all(&dir);
 }

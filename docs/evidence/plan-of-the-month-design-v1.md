@@ -82,4 +82,6 @@ What was learned from real proposals: a row names a line by its two towns and a 
 
 **Several things in one choice** stand line by line in its card, with a bar where they are many. **No line among the choices:** where money could go into one, a muted line says that the bot found none that this money can pay for. That is what the bot found, not a proof: it tries only the best few.
 
+**Won together:** *South East USA*, game 301, gold in April 1846, every click by the mouse (`a_scenario_is_won_together_with_the_bot` in `crates/rt3play/tests/window_plan.rs`, 2027-01-02). On the way, once each: a line built by hand from *I do it myself*, the game closed and opened at a question, a choice taken that was not the bot's, a train changed, and *None of these*; all else as the bot said. It was the first game tried, and it is one game: how often one wins together is not measured. In its eleven years and four months it asked 228 times.
+
 **Open:** whether a game of the campaign still counts when it is played together. It does now.
