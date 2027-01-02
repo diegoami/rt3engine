@@ -1140,7 +1140,7 @@ impl Together {
             Kind::NextBest => "The next best for its price.",
             _ => return choice,
         };
-        choice.why = format!("{what}{}", part_of(&choice));
+        choice.why = format!("{what}{}", loses(&choice));
         choice
     }
 
@@ -1161,7 +1161,8 @@ impl Together {
         let Some(deed) = did else {
             choice.lines = before.lines_of(step, after, &tried.orders);
             choice.words = step.summary(&choice.lines, &tried.orders);
-            choice.why = step.why().to_string();
+            choice.name = step.name(&choice.lines, &tried.orders);
+            choice.why = before.why_step(step, &self.month.goal, &tried.orders);
             // The vote was held on the copy, and its end is not told.
             if let Some((words, sum)) = &after.beside.offered {
                 let borrowed = choice.lines.iter().find(|line| line.starts_with("Borrow "));
@@ -1282,11 +1283,16 @@ impl Together {
         choice.a_year = Some(a_year);
         choice.years_back = (a_year > 0.0).then_some(price / a_year);
         choice.why = match deed {
-            Deed::Works(works) => before.why_industry(*works, &choice),
-            _ => format!(
-                "By the bot's reckoning the best use of the money now.{}",
-                part_of(&choice)
-            ),
+            Deed::Works(works) => before.why_industry(*works, after),
+            _ => {
+                let known = before.decisions.len().min(after.decisions.len());
+                let next = after.decisions[known..]
+                    .iter()
+                    .find_map(crate::diary::next_to);
+                let next = next.map_or(String::new(), |next| format!(" {next}"));
+                let loses = loses(&choice);
+                format!("By the bot's reckoning the best use of the money now.{loses}{next}")
+            }
         };
         choice
     }
@@ -1345,17 +1351,11 @@ fn stayed(session: &Session, known: usize) -> Vec<SessionOrder> {
         .collect()
 }
 
-/// What it brings in a year as a part of its price, or that it loses money.
-pub(super) fn part_of(choice: &Choice) -> String {
+/// That it loses money, where it does.
+fn loses(choice: &Choice) -> String {
     match choice.a_year {
         Some(a_year) if a_year < 0.0 => {
             format!(" By itself it loses ${:.0}K a year.", -a_year / 1e3)
-        }
-        Some(a_year) if choice.price > 0.0 => {
-            format!(
-                " {:.0} % of its price a year.",
-                100.0 * a_year / choice.price
-            )
         }
         _ => String::new(),
     }
@@ -1370,14 +1370,14 @@ fn beside(kind: Kind, choice: &Choice, first: &Choice) -> String {
     let (here, there) = (part(choice), part(first));
     let than = match here < there {
         true => format!(
-            "it brings {:.0} % of its price a year, and the bot's own choice {:.0} %",
+            "it brings {:.0}% of its price a year, and the bot's own choice {:.0}%",
             100.0 * here.max(0.0),
             100.0 * there
         ),
-        false => format!("it should bring {:.0} % of its price a year", 100.0 * here),
+        false => format!("it should bring {:.0}% of its price a year", 100.0 * here),
     };
     match kind {
-        _ if here < 0.0 => format!("A line, if you want one.{}", part_of(choice)),
+        _ if here < 0.0 => format!("A line, if you want one.{}", loses(choice)),
         Kind::ALine => format!("A line, if you want one: {than}."),
         _ => format!("Industry, if you want it. {}", choice.why),
     }
@@ -1405,7 +1405,7 @@ pub(super) fn to_be_done(line: &str) -> String {
     ];
     for (was, is) in WORDS {
         if let Some(rest) = line.strip_prefix(was) {
-            return is.to_string() + rest;
+            return is.to_string() + &rest.replace(" %", "%");
         }
     }
     begun_large(line)

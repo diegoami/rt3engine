@@ -11,7 +11,9 @@ thread_local! {
 
 /// Does something as if every number that is drawn on this thread from now on fell otherwise. For a
 /// check alone that what somebody is told does not depend on dice that have not fallen: a game
-/// that goes on with it is no game that anybody can play again. Nothing but 0 is as ever.
+/// that goes on with it is no game that anybody can play again. Nothing but 0 is as ever. No game
+/// ever goes by it: `crates/rt3ctl/tests/fair_play.rs` holds that nothing but a check calls it.
+#[doc(hidden)]
 pub fn with_other_dice<R>(other: u64, work: impl FnOnce() -> R) -> R {
     struct Back(u64);
     impl Drop for Back {

@@ -184,7 +184,7 @@ then the game holds the same orders as if they had been given there.
 | Function | What for |
 | --- | --- |
 | `first_train` | the first idea of a train; see `sensible` |
-| `goal_to_play` | the goal pane is made by the same function; where a map asks for points with countries (#754), this one has the loads that raise them, which the pane's own list of countries has too |
+| `goal_to_play` | the goal pane is made by the same function; where a map asks for points with countries (#754, *Alternate USA*), this one has the loads that raise them for all countries at once, those that hold for some years alone among them. A click on a country in the pane opens its page, which tells them all with their years (`crates/rt3play/src/host/countries.rs`). In v0.12.0 there is no such page: there the pane has the points, and the loads of one country at a time, and what is said of it here was too much (#778) |
 | `house` | the house that stands in the way of a station, and its price; on the copy of the section above too |
 | `look` | its own trains: the locomotive and the stops of each, to know them again; for its memory |
 | `offers` | the lines for which the map has promised a right or money, from the day on which both towns stood in a text that was shown; what it gives, from the event that gives it |
