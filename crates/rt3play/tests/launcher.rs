@@ -1416,7 +1416,8 @@ fn a_game_of_the_campaign_is_begun_together_with_the_bot() {
         click(&mut screen, Target::Campaign);
         click(&mut screen, Target::Stage(index));
         let can = placed(&screen, Target::WithTheBot).enabled;
-        if can {
+        // It stays as it was set for the map before.
+        if can && !screen.with_the_bot() {
             click(&mut screen, Target::WithTheBot);
         }
         let started = start(&mut screen, Target::Play).expect("a game");
@@ -1550,6 +1551,58 @@ fn a_game_is_begun_together_with_the_bot_from_the_start_screen() {
     assert!(says(&screen).ends_with("bot: yes"));
     let started = start(&mut screen, Target::New).expect("a game");
     assert_eq!(started.pair.beside().as_deref(), Some(""));
+}
+
+/// Who plays stays as the player set it last: on the start screen, on the campaign's page and
+/// the next time alike, and the other options with it.
+#[test]
+fn who_plays_stays_as_it_was_set() {
+    use rt3play::launch::{campaign::STAGES, OFFERS};
+    use rt3play::options::{Kept, Options};
+    let Some(home) = home() else { return };
+    let temp = Temp::new("who-plays");
+    fs::create_dir_all(temp.0.join("saves")).expect("saves");
+    let kept = || Kept::beside(Some(&temp.shelf())).options();
+    let other = Options {
+        music: 15,
+        ..Options::default()
+    };
+    Kept::beside(Some(&temp.shelf())).keep(other);
+    let open = || {
+        let mut screen = launcher(temp.shelf(), Ok(home.clone()));
+        click(&mut screen, Target::Another);
+        let at = OFFERS.iter().position(|offer| offer.map == "Ireland");
+        click(&mut screen, Target::Offer(at.expect("offered")));
+        screen
+    };
+    let campaign = |screen: &mut Launcher| {
+        click(screen, Target::Campaign);
+        let at = STAGES.iter().position(|stage| stage.map == "Britain");
+        click(screen, Target::Stage(at.expect("a stage")));
+    };
+    let mut screen = open();
+    assert!(!screen.with_the_bot(), "alone, until it is set");
+    click(&mut screen, Target::WithTheBot);
+    campaign(&mut screen);
+    assert!(screen.with_the_bot(), "on the other page too");
+    let mut screen = open();
+    assert!(screen.with_the_bot(), "the next time");
+    let set = Options {
+        with_the_bot: true,
+        ..other
+    };
+    assert_eq!(kept(), set);
+    // A map that the bot cannot play does not change it.
+    click(&mut screen, Target::Campaign);
+    click(&mut screen, Target::Stage(0));
+    assert!(!screen.with_the_bot());
+    click(&mut screen, Target::Back);
+    assert!(screen.with_the_bot());
+    // And back again, from the campaign's page.
+    campaign(&mut screen);
+    click(&mut screen, Target::WithTheBot);
+    assert!(!open().with_the_bot());
+    assert_eq!(kept(), other);
 }
 
 /// The list keeps apart what one played alone, together with the bot, and what the bot played a

@@ -7,7 +7,7 @@ refuse them all, or do something else yourself. The small things it does by itse
 
 ## Begin
 
-- **With a new game:** on the start screen set **Play with the bot** to *yes*, over the button *Play*. The bot is beside you from the first day. Where there is little room the button says *With bot: yes*.
+- **With a new game:** on the start screen set **Play with the bot** to *yes*, over the button *Play*. The bot is beside you from the first day. The button stays as you set it, also for the campaign and the next time. Where there is little room the button says *With bot: yes*.
 - **In a game that you have:** click **Together** in the bar at the top, on any day. In a window narrower than 1,000 pixels, or where the bar has no room, press `Esc` and choose *Play together with the bot*.
 
 After your first answer **the clock still stands**: start it with a lamp at the bottom or with `P`. From then on it stops for a question, and goes on after the answer.

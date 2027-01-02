@@ -55,6 +55,7 @@ use crate::chrome::{Bar, Chrome, ChromeState, Rect, Roll};
 use crate::clock::SessionClock;
 use crate::drawing::{Remembered, Renderer};
 use crate::log::Log;
+use crate::options::{Kept, Options};
 use crate::originals::{self, Look, Original};
 use crate::skin::brass::{Way, START_PLATE};
 use crate::skin::{Board, Face, Skin};
@@ -1655,6 +1656,7 @@ impl Launcher {
         let remembered = Remembered::beside(all.as_ref());
         launcher.renderer = search.renderer.or_else(|| remembered.renderer());
         launcher.all = all;
+        launcher.recall_who_plays();
         launcher.search = search;
         launcher.change(profile, boxes);
         launcher.offer_the_last();
@@ -1746,9 +1748,26 @@ impl Launcher {
             pressed: None,
             rolling: None,
         };
+        launcher.recall_who_plays();
         launcher.reset_computer_players();
         launcher.list();
         launcher
+    }
+
+    /// Whether the bot sits beside the player of a new game, as they set it last.
+    fn recall_who_plays(&mut self) {
+        let kept = Kept::beside(self.all.as_ref());
+        self.with_the_bot = kept.options().with_the_bot;
+    }
+
+    /// Changes that, here and on the campaign's page alike, and keeps it beside the saves.
+    fn change_who_plays(&mut self) {
+        self.with_the_bot = !self.with_the_bot;
+        let mut kept = Kept::beside(self.all.as_ref());
+        kept.keep(Options {
+            with_the_bot: self.with_the_bot,
+            ..kept.options()
+        });
     }
 
     /// A new game is offered of the scenario that was played last.
@@ -2560,7 +2579,7 @@ impl Launcher {
                 let next = (self.level.number() as usize + 1) % count;
                 self.level = Level::ALL[next];
             }
-            Target::WithTheBot => self.with_the_bot = !self.with_the_bot,
+            Target::WithTheBot => self.change_who_plays(),
             Target::FewerComputerPlayers => self.computer_players -= 1,
             Target::MoreComputerPlayers => self.computer_players += 1,
             // *Go West!* keeps the kind it was released with, its goal included.
