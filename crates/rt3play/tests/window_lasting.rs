@@ -32,6 +32,7 @@ fn the_page_has_the_numbers_of_the_game_that_is_open() {
         map: "Britain",
         level: Default::default(),
         computer_players: 0,
+        start_year: None,
         seed: 7,
     };
     // Watched, for the page can be read then too.

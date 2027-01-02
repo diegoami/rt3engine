@@ -432,3 +432,23 @@ fn the_track_companies_hold_is_what_stands_on_the_maps() {
     }
     assert_eq!(companies, 19);
 }
+
+/// The original's window in May 1864, for a founder with $500,000 in cash, 2,000 shares, and
+/// shareholders who thought -34 of them, and the company it made
+/// (`docs/evidence/without-a-company-v1.md`).
+#[test]
+fn a_second_company_is_founded_by_the_founders_name() {
+    let own = Range::own(541_000);
+    assert_eq!((own.least, own.most, own.step), (80_000, 540_000, 10_000));
+    assert_eq!(Range::outside_for(540_000, -34).most, 3_500_000);
+    assert_eq!(Range::outside(540_000).most, 4_000_000);
+    let founding = Founding::chosen_by(541_000, -34, 540_000, 3_500_000);
+    let founding = founding.expect("as it was offered");
+    assert_eq!((founding.shares, founding.first_price), (80_000, 50.5));
+    assert_eq!((founding.founders, founding.paid), (11_000, 550_000));
+    assert_eq!(founding.cash, 4_000_000);
+    // And the first one of *British Isles*, with the least and the most of each.
+    assert_eq!(Range::outside(80_000).least, 400_000);
+    assert_eq!(Range::outside(80_000).most, 800_000);
+    assert_eq!(Founding::chosen(100_000, 80_000, 435_000), None);
+}

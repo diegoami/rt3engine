@@ -724,7 +724,6 @@ fn new_cargoes_are_words() {
     }
     let started = click(&mut screen, Target::Sandbox);
     let (mut window, _) = played(started.unwrap_or_else(|| panic!("{:?}", screen.words())));
-    window.click_control(Control::Start, 100);
     window.read_on(150);
 
     // A station where rock is broken and burnt to ceramics, and one in the town nearest to it.

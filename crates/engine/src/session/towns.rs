@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::*;
-use crate::freight::{Bodies, Covered, Wider, CELL_UNITS, TOWNS_VERSION};
+use crate::freight::{Bodies, Covered, Wider, CELL_UNITS, TOWNS_NAMED_VERSION};
 use crate::industry::check_site;
 use crate::industry::BUILT_WORKS_BASE;
 use crate::site::rectangle_by;
@@ -327,7 +327,10 @@ impl Session {
     /// input: in a game with the map's freight, before any order, or `None`.
     pub fn with_towns_of(mut self, version: u32) -> Option<Session> {
         self.start?;
-        if !(1..=TOWNS_VERSION).contains(&version) || !self.orders.is_empty() || self.tick != 0 {
+        if !(1..=TOWNS_NAMED_VERSION).contains(&version)
+            || !self.orders.is_empty()
+            || self.tick != 0
+        {
             return None;
         }
         if !self.carriage.as_mut()?.let_towns_change(version) {
@@ -357,6 +360,9 @@ impl Session {
 
     /// A month has begun.
     pub(super) fn change_towns(&mut self) {
+        if self.sandbox().is_some_and(|chosen| chosen.no_growth) {
+            return;
+        }
         let Some(carriage) = &self.carriage else {
             return;
         };

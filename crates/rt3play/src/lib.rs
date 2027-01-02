@@ -35,6 +35,7 @@ pub mod clock;
 pub mod drawing;
 pub mod edge;
 pub mod edition;
+pub mod fell;
 pub mod film;
 pub use rt3ctl::goal;
 pub mod host;
@@ -46,6 +47,7 @@ mod level;
 mod live;
 pub mod log;
 pub mod news;
+pub mod novelty;
 pub mod on_card;
 pub mod options;
 pub mod originals;
@@ -58,6 +60,7 @@ pub mod skin;
 pub mod sounds;
 pub mod store;
 mod text;
+pub mod together;
 pub mod watch;
 pub mod window;
 pub mod wins;
@@ -116,6 +119,16 @@ pub enum HostKey {
     Log,
     /// Puts the panels away, or brings them back (`Tab`): the controls', not an event.
     Panels,
+    /// Asks for a town by its first letters (`F`), and goes to the next or the one before of
+    /// what the pane is about (`Page Down`, `Page Up`): the controls', not events.
+    FindTown,
+    Beside(i32),
+    /// Goes back to a view the player kept, by its figure, and keeps the one now: the
+    /// controls', not events.
+    LookAgain(usize),
+    KeepView(usize),
+    /// A key of the plan of the month: the controls', not an event.
+    Plan(crate::keys::PlanKey),
     /// Turns the Station tool's heading by this many steps (milestone 10,
     /// claim C5): the core's `turn_station`, not an event.
     TurnStation(i32),
@@ -712,6 +725,11 @@ fn key_event(key: HostKey, ground: &dyn Ground) -> Option<InputEvent> {
         | HostKey::Industry
         | HostKey::Log
         | HostKey::Panels
+        | HostKey::Plan(_)
+        | HostKey::FindTown
+        | HostKey::Beside(_)
+        | HostKey::LookAgain(_)
+        | HostKey::KeepView(_)
         | HostKey::TurnStation(_) => return None,
         HostKey::Other(code) => InputEvent::Key {
             key: Key::Other(code),

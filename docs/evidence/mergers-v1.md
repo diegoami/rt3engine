@@ -101,7 +101,7 @@ three of them were pinned with their digests before anything was changed. Every 
 - **A limit to track** is not touched by what is bought.
 - **The map's events** see it as something that was built, as in the original (`0x00427e20` ends with that trigger).
 - **Rules** count the player's shares of others in their worth, and the companies that are left.
-- **The end:** the scenario is lost, if it was not decided before; the clock can run on, no order for the company is taken, and the player can still deal in shares of others. A company whose shareholders dismissed the player runs on with the trains as they were.
+- **The end** (until `money` 6, 2026-12-31; since then the player [goes on without a company](without-a-company-v1.md) as in the original): the scenario is lost, if it was not decided before; the clock can run on, no order for the company is taken, and the player can still deal in shares of others. A company whose shareholders dismissed the player runs on with the trains as they were.
 
 **Repaired on the way:** a rival's stations that stood on the map were counted as built ones where its books were read, which moved $50,000 for each from its track to its stations. Its worth was right. Games with `boot.rivals` 1 and 2 keep it, for their digests.
 
@@ -197,6 +197,6 @@ None stands against it. The engine takes over the same eight saves, and its vote
 - What shareholders think of the player goes along, less 7 for every year that they had the old chair under ten. The salary begins at $10,000 again, and only the years in the new chair count for a dismissal.
 - The chairman who lost it keeps cash and shares and can found another company, where the map lets them.
 
-**Declared:** whoever was dismissed or wound up cannot ask, for the scenario is lost then. A company that the player founded has no name here, and is called *Your First Line* once they left it. The names given to trains go with nobody.
+**Declared:** whoever was dismissed or wound up cannot ask, for the scenario is lost then; since `money` 6 they can. A company that the player founded has no name here, and is called *Your First Line* once they left it. The names given to trains go with nobody.
 
 **The order** is `take-over`, with a company's number. It has a stream of random numbers of its own, so a game without it is what it was.

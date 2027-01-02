@@ -39,6 +39,8 @@ fn about(has: CompanyCounts) -> String {
 
 /// The name in the map of a chairman whom the game is to draw.
 const UNASSIGNED: &str = "Unassigned";
+/// The seat that the player has.
+const OWN_SEAT: i32 = 1;
 
 /// A number whose bits all hang on all of another's (the finaliser of SplitMix64).
 fn mixed(number: u64) -> u64 {
@@ -66,7 +68,10 @@ impl SessionHost {
             name: match own {
                 _ if session.runs_another() => format!("{}, yours", session.player().name),
                 Some(own) => format!("{}, yours", own.name),
-                None => "Your company".to_string(),
+                None => match session.company_name() {
+                    Some(name) => format!("{name}, yours"),
+                    None => self.own_name(),
+                },
             },
             about: String::new(),
             counts: Some(CompanyCounts {
@@ -123,25 +128,47 @@ impl SessionHost {
         if name != UNASSIGNED {
             return Some(name.to_string());
         }
-        let nobody = Some("A chairman".to_string());
-        let named = |character: u8| {
-            let id = rivals::CHARACTER_NAMES + i64::from(character);
-            self.skin.as_ref().and_then(|skin| skin.string(id))
-        };
         // The one whose traits they have, in a game that drew them.
-        if let Some(character) = one.character.filter(|one| *one != 0) {
-            return named(character).or(nobody);
-        }
+        let known = one.character.filter(|one| *one != 0);
+        let character = known.or_else(|| self.drawn(one.player?));
+        let name = character.and_then(|character| self.character_name(character));
+        name.or_else(|| Some("A chairman".to_string()))
+    }
+
+    fn character_name(&self, character: u8) -> Option<String> {
+        let id = rivals::CHARACTER_NAMES + i64::from(character);
+        self.skin.as_ref().and_then(|skin| skin.string(id))
+    }
+
+    /// Whose portrait another company's chairman has: that of their character, or of the one
+    /// whose name they bear. Nought is a shadow.
+    pub(super) fn face_of(&self, one: &RivalView) -> u8 {
+        let known = one.character.filter(|one| *one != 0);
+        let named = || match one.chairman {
+            None | Some(UNASSIGNED) => self.drawn(one.player?),
+            Some(name) => (1..rivals::CHARACTERS as u8)
+                .find(|character| self.character_name(*character).as_deref() == Some(name)),
+        };
+        known.or_else(named).unwrap_or(0)
+    }
+
+    /// The player's own portrait, by the same rule.
+    pub(super) fn own_face(&self) -> u8 {
+        let known = self.session.own_character().filter(|one| *one != 0);
+        known.or_else(|| self.drawn(OWN_SEAT)).unwrap_or(0)
+    }
+
+    /// The character that is drawn for a seat without one.
+    fn drawn(&self, player: i32) -> Option<u8> {
         let map = self.assets.as_ref().map(|all| all.map.as_slice());
         let mut pool = rivals::pool(map.unwrap_or_default());
-        let Some(player) = one.player.filter(|_| !pool.is_empty()) else {
-            return nobody;
-        };
+        if pool.is_empty() {
+            return None;
+        }
         // The number of the game sorts them.
         let seed = self.session.seed();
         pool.sort_by_key(|character| mixed(seed ^ (u64::from(*character) << 32)));
-        let character = pool[player.unsigned_abs() as usize % pool.len()];
-        named(character).or(nobody)
+        Some(pool[player.unsigned_abs() as usize % pool.len()])
     }
 
     /// What another company has, owes and earns.
@@ -159,6 +186,7 @@ impl SessionHost {
                     rows: vec![row("Yours since", date.to_string())],
                     words: vec!["Your company bought it. All it had is yours.".to_string()],
                     steps,
+                    face: None,
                 });
             }
             let price = self.session.price_of_what_is_left(company);
@@ -191,6 +219,7 @@ impl SessionHost {
                     "Its trains are gone, and its shares are worth nothing. {stands}"
                 )],
                 steps,
+                face: None,
             });
         }
         let earned = |year: u32, sum: f64| {
@@ -247,6 +276,7 @@ impl SessionHost {
             rows,
             words: Vec::new(),
             steps,
+            face: Some(self.face_of(&one)),
         })
     }
 

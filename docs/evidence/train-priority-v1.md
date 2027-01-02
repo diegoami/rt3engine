@@ -23,6 +23,7 @@
 ## Here
 
 - `SetPriority {train, priority}`, `{"set-priority":{"priority":"stopped","train":2}}`: *stopped*, *low*, *normal* or *high*. Refused with `UnknownTrain`, and with `OneTrain` in a game of one train.
+- `HeadFor {train, stop}` sends a train to another of its stops at once: [send-a-train-v1.md](send-a-train-v1.md).
 - `NameTrain`, `NameStation`: `{"name-train":{"name":"The Flyer","train":2}}`. An empty name takes the name back. Refused: longer than 30 characters, with a character that cannot be written, and for a train a number alone, for its place in the list is not to be chosen here.
 - **No rule asks for a name.** Rules, goals and digests go by the numbers, and by the names that stations get as they are built.
 - **Games that nobody gave such an order are what they were:** nothing is written in the digest for a normal priority and no name, so no version was needed.

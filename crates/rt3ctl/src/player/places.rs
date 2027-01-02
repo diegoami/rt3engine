@@ -11,6 +11,7 @@ use engine::track::{
     TERRAIN_CELL_UNITS,
 };
 
+use super::Area;
 use super::Player;
 
 /// A place for a station: where the building stands, and how it is turned.
@@ -136,6 +137,9 @@ impl Player {
     pub(super) fn lay(&mut self, ends: [usize; 2], most: f64) -> Option<f64> {
         self.short_of_money = false;
         self.before_houses = None;
+        if self.leaves(Area::Lines) {
+            return None;
+        }
         self.try_from_here();
         if self
             .shuns
@@ -209,7 +213,7 @@ impl Player {
                 self.apart.insert(key_of(ends));
             }
         } else if self.leaves_nothing {
-            self.before_houses = Some((Box::new(kept), told));
+            self.before_houses = Some((std::rc::Rc::new(kept), told));
         }
         cost.map(|cost| cost + most - left)
     }

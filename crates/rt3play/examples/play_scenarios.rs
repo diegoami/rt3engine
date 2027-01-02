@@ -125,7 +125,7 @@ fn as_json(play: &Play) -> String {
         "{{\"map\":{},\"seed\":{},\"outcome\":{},\"orders\":{},\"steps\":[{}],\"years\":[{}]}}",
         quoted(&play.map),
         play.seed,
-        quoted(&play.outcome.describe()),
+        quoted(&play.ended()),
         play.orders().len(),
         steps.join(","),
         years.join(",")
@@ -149,7 +149,7 @@ fn as_csv(play: &Play) -> String {
             year.net_worth as f64,
         ]
         .map(thousands);
-        let outcome = play.outcome.describe();
+        let outcome = play.ended();
         let outcome = if index == last { outcome.as_str() } else { "" };
         let [all, fast, slow] = year.speeds;
         format!(
@@ -167,7 +167,7 @@ fn as_text(play: &Play, asked: &Asked, seconds: f64) -> String {
         "{} seed {}: {}; cash {}, book value {}, own worth {}, {} trains, {} stations, {} orders, {seconds:.0} s\n",
         play.map,
         play.seed,
-        play.outcome.describe(),
+        play.ended(),
         last.map_or(String::new(), |year| millions(year.cash)),
         last.map_or(String::new(), |year| millions(year.book_value)),
         last.map_or(String::new(), |year| millions(year.net_worth as f64)),

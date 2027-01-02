@@ -90,8 +90,10 @@ pub struct TrainRecord {
 /// What a train's row draws, as the original's list has it (#693).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainLook {
-    /// The name the player gave it.
+    /// The name the player gave it, or its record.
     pub name: Option<String>,
+    /// Whether it set a record of speed.
+    pub famous: bool,
     /// Who goes first, in a game where it can be told to.
     pub priority: Option<Priority>,
     /// Where it goes or stands, and what else is to be said of that.
@@ -476,6 +478,8 @@ pub enum LedgerPicture {
     Emblem(Option<u32>),
     /// The painting of a building, by its model.
     Building(String),
+    /// The portrait of a player, by their character.
+    Portrait(u8),
 }
 
 /// A row of such a list: a train or a station by its number.
@@ -511,12 +515,12 @@ pub enum BankPage {
     Exchange,
     /// What another company has, by its number.
     Other(u32),
-    /// The shares of other companies, which the player can deal in too.
-    Others,
-    /// Those of one of them.
+    /// The same with another company looked at closely.
     Stock(u32),
     /// An offer to buy all of one, at so many dollars a share.
     Offer(u32, u32),
+    /// What a year gives and takes with a country, by its place among the conditions.
+    Country(u8),
 }
 
 /// What a button of such a page leads to.
@@ -527,6 +531,10 @@ pub enum Step {
     Deal(Deal),
     /// The railway of another company, on the map.
     Find(u32),
+    /// The window in which it is founded.
+    Found,
+    /// The place that a condition of the goal is about, on the map.
+    Goal(usize),
 }
 
 /// A page: what there is and how much, what to say of it, and its buttons.
@@ -536,6 +544,83 @@ pub struct BankView {
     pub rows: Vec<[String; 2]>,
     pub words: Vec<String>,
     pub steps: Vec<(Step, String)>,
+    /// The portrait of who runs the company that it is of.
+    pub face: Option<u8>,
+}
+
+/// How the player's company is to be founded, as chosen so far in the window for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Draft {
+    pub own: i64,
+    pub outside: i64,
+    pub name: String,
+    pub emblem: u8,
+    /// How many of the proposed names were passed over.
+    pub names: u64,
+}
+
+/// What comes of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundingView {
+    /// What shareholders think of the founder: the investors go by it.
+    pub reputation: i32,
+    /// What the two sliders offer.
+    pub own: rt3_kit::companies::Range,
+    pub outside: rt3_kit::companies::Range,
+    /// What the company begins with, or why it cannot be founded so.
+    pub words: String,
+    pub stands: bool,
+}
+
+/// A company in the stock market.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MarketRow {
+    /// Its number; `None` for the player's.
+    pub company: Option<u32>,
+    pub name: String,
+    pub price: i64,
+    /// The player's shares of it: less than nothing where they sold what they did not have.
+    pub held: i64,
+    /// Whether the player can buy some, and sell some, just now.
+    pub buys: bool,
+    pub sells: bool,
+}
+
+/// What a share of a company stands for, as a figure and as a curve: the price, the book
+/// value, what came in, what was left and what is paid.
+pub const SHARE_FIGURES: [&str; 5] = ["Price", "Book value", "Revenue", "Profit", "Dividend"];
+
+/// The stock market: the player's own money, every company, and one of them closely.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MarketView {
+    pub cash: i64,
+    /// What all of the player's shares are worth.
+    pub stock: i64,
+    /// What they can spend on shares.
+    pub power: i64,
+    /// What there is to say: that nobody may trade here, or that the broker wants money.
+    pub words: String,
+    /// That it is pressing.
+    pub presses: bool,
+    pub rows: Vec<MarketRow>,
+    /// The one that is looked at closely.
+    pub shown: Option<u32>,
+    pub title: String,
+    /// The year that is over, which the revenue and the profit are of; `None` while the first
+    /// one runs.
+    pub year: Option<i32>,
+    /// As [`SHARE_FIGURES`], in dollars.
+    pub figures: [f64; 5],
+    /// Each year that is over, the first one first, with the same five.
+    pub years: Vec<(i32, [f64; 5])>,
+    /// How much of the running year is gone.
+    pub gone: f64,
+    /// Those who have most, and how many shares; then the public.
+    pub holders: Vec<(String, i64)>,
+    /// Their portraits in the same order, and the player's own.
+    pub faces: Vec<u8>,
+    pub face: u8,
+    pub public: i64,
 }
 
 /// The question before a deal, or why there is none.
@@ -626,6 +711,13 @@ pub struct Railway {
     /// The companies on the map, the player's first, while they are listed.
     pub companies: Vec<CompanyRow>,
     pub bank: Option<BankView>,
+    /// The window for founding the company, while it is open; whether it can be; and the emblem
+    /// the player's company has.
+    pub founding: Option<FoundingView>,
+    pub may_found: bool,
+    pub emblem: Option<u8>,
+    /// The stock market, while it is open.
+    pub exchange: Option<MarketView>,
     pub deal: Option<DealCard>,
     /// The rights the company can buy, and the territory something was refused in
     /// for want of them, while the tool that wanted it is chosen.
@@ -633,6 +725,10 @@ pub struct Railway {
     pub wanted: Option<i32>,
     /// The company's cash.
     pub cash: String,
+    /// How many of the goal's conditions are countries with a page of their own.
+    pub countries: usize,
+    /// The rules of a sandbox, which the player can change in the options.
+    pub sandbox: Option<engine::session::Sandbox>,
     /// Whether the company can own industry in this game, and whether the station
     /// pane is placing one.
     pub industry: bool,

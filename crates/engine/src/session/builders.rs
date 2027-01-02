@@ -313,7 +313,8 @@ impl Session {
         let name = format!("{from} & {to} Railway");
         let taken = |name: &str| {
             let rivals = self.rivals.iter().flat_map(|rivals| &rivals.all);
-            self.player.name == name || rivals.into_iter().any(|one| one.name == name)
+            let own = self.company_name() == Some(name);
+            own || self.player.name == name || rivals.into_iter().any(|one| one.name == name)
         };
         if !taken(&name) {
             return name;

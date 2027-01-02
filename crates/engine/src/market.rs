@@ -309,14 +309,30 @@ impl Market {
         (year, month): (u32, u8),
         effects: &Effects,
     ) -> Vec<Offer> {
-        let models = self.models.iter();
-        let mut found: Vec<&Model> = models
-            .filter(|model| wired || model.power != Power::Electric)
-            .filter(|model| self.sells(model, year, month, effects))
-            .collect();
+        let sold = |model: &&Model| self.sells(model, year, month, effects);
+        let mut found: Vec<&Model> = self.running_on(wired).filter(sold).collect();
         if found.is_empty() {
             found.extend(self.nearest(year));
         }
+        self.offers(found, effects)
+    }
+
+    /// Every one there is, whatever the date and the map, as a sandbox can have it.
+    pub fn on_sale_whenever(&self, wired: bool, effects: &Effects) -> Vec<Offer> {
+        let mut offers = self.offers(self.running_on(wired).collect(), effects);
+        for offer in &mut offers {
+            offer.until = u32::MAX;
+        }
+        offers
+    }
+
+    /// Those that run on the track there is.
+    fn running_on(&self, wired: bool) -> impl Iterator<Item = &Model> {
+        let models = self.models.iter();
+        models.filter(move |model| wired || model.power != Power::Electric)
+    }
+
+    fn offers(&self, mut found: Vec<&Model>, effects: &Effects) -> Vec<Offer> {
         found.sort_by(|a, b| {
             let title = |model: &Model| model.title.to_ascii_lowercase();
             (b.years[0].cmp(&a.years[0])).then_with(|| title(a).cmp(&title(b)))

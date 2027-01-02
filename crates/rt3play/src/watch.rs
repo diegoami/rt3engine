@@ -16,6 +16,8 @@ use rt3ctl::goal::shorter;
 use rt3ctl::session_cmd::{seed_of, Recording};
 use rt3ctl::share::{self, Shared, Unpacked};
 
+use rt3ctl::whose::{self, Hands};
+
 use crate::chrome::{Chrome, ChromeState, Control, Viewing, Watching};
 use crate::clock::{SessionClock, Speed};
 use crate::film::{stage, taken_back};
@@ -173,8 +175,12 @@ pub struct Watch {
     /// person, of whose orders no diary tells.
     handed: bool,
     by_a_person: bool,
+    /// Who gave each order.
+    hands: Hands,
     /// The watcher wants to play it now.
     wants_it: bool,
+    /// And the bot is to stay beside them.
+    together: bool,
     orders: Vec<TimedOrder>,
     /// The orders that were tries, and what took them back: nothing is said of them.
     tries: BTreeSet<usize>,
@@ -244,17 +250,18 @@ pub fn open(
     play: Play,
 ) -> Result<(Chrome, SessionHost, Watch), String> {
     let diary = diary::beside(&checkpoint);
+    let hands = whose::hands(&checkpoint);
     let shown = Some([checkpoint.clone(), log.clone()]);
     let kept = Recording::begin(checkpoint, log, path, run_of(play.profile))
         .map_err(|refusal| refusal.to_string())?;
-    let (chrome, host, watch) = begin(kept, diary, skin, play)?;
+    let (chrome, host, watch) = begin(kept, (diary, hands), skin, play)?;
     Ok((chrome, host, Watch { shown, ..watch }))
 }
 
 /// A recording that was read, before its first order.
 pub(crate) fn begin(
     kept: Recording,
-    diary: Vec<Entry>,
+    (diary, hands): (Vec<Entry>, Hands),
     skin: Rc<Skin>,
     play: Play,
 ) -> Result<(Chrome, SessionHost, Watch), String> {
@@ -267,6 +274,7 @@ pub(crate) fn begin(
     let (chrome, mut host) = stage(kept.start, drawn, skin, size, play.projection)?;
     let watch = Watch {
         name: "A kept game".to_string(),
+        hands: hands.clone(),
         by_a_person: diary.is_empty() || of_a_person(&diary),
         tries: taken_back(&kept.orders),
         orders: kept.orders,
@@ -275,6 +283,7 @@ pub(crate) fn begin(
         end: Some(kept.digest),
         ..Watch::from(&mut host)
     };
+    host.tell_hands(hands);
     Ok((chrome, host, watch))
 }
 
@@ -419,12 +428,14 @@ impl Watch {
             bot: false,
             handed: false,
             by_a_person: false,
+            hands: Hands::default(),
             feed: None,
             written: Diary::default(),
             kept: None,
             _files: None,
             shown: None,
             wants_it: false,
+            together: false,
             orders: Vec::new(),
             tries: BTreeSet::new(),
             diary: Vec::new(),
@@ -503,6 +514,9 @@ pub fn poll(
                 clock.run(clock.speed(), poll.t_ms);
             }
             Control::Watch(Viewing::TakeOver) => watch.wants_it = true,
+            Control::Watch(Viewing::Together) => {
+                (watch.wants_it, watch.together) = (true, true);
+            }
             _ if only_looks(control) => control.apply(host, clock, chrome, poll.t_ms),
             _ => chrome.announce("You are watching: nothing can be ordered", poll.t_ms),
         }
@@ -638,6 +652,7 @@ fn only_looks(control: Control) -> bool {
             | Control::TurnTo(_)
             | Control::CloseBank
             | Control::BankScroll(_)
+            | Control::ShareCurve(_)
             | Control::Log
             | Control::Panels
             | Control::Menu(_)
@@ -649,6 +664,7 @@ fn only_looks(control: Control) -> bool {
             | Control::NewsStatus
             | Control::Lasting
             | Control::NewsScroll(_)
+            | Control::Issue(_)
             | Control::CloseNews
             | Control::Expand(_)
             | Control::Scroll(_)
@@ -723,6 +739,11 @@ impl Watch {
     /// Whether the window has come up to the bot.
     fn waits(&self, host: &SessionHost) -> bool {
         self.feed.is_some() && self.next == self.orders.len() && host.session().tick() >= self.known
+    }
+
+    /// Whether the bot is to play on beside who takes the game over.
+    pub fn stays_beside(&self) -> bool {
+        self.together
     }
 
     /// Whether the watcher asked to take the game over, once.
@@ -1007,7 +1028,7 @@ impl Watch {
         if shown {
             let words = shots::add(day, &order, host.session(), self.next);
             if let Some(words) = words.filter(|_| self.by_a_person) {
-                self.say(words, false);
+                self.say(self.with_whose(words, self.next), false);
             }
         }
         Ok(())
@@ -1105,6 +1126,11 @@ impl Watch {
             let train = least.filter(|_| rides).cloned();
             looked.truncate(most);
             looked.extend(train);
+            for shot in &mut looked {
+                if !matches!(shot.kind, Kind::Goal | Kind::Merger) {
+                    shot.words = self.with_whose(std::mem::take(&mut shot.words), shot.after);
+                }
+            }
             if !self.waits_to_show() {
                 self.told_to = self.before;
             }
@@ -1132,6 +1158,19 @@ impl Watch {
         if (weighty && since(READ_MS / 2) || since(READ_MS)) && !busy {
             self.line = self.with_reason(words);
             self.said = Some(self.time);
+        }
+    }
+
+    /// What was done, with who did it where more than one played. `after` is how many orders
+    /// there were then.
+    fn with_whose(&self, words: String, after: usize) -> String {
+        let whose = after.checked_sub(1).and_then(|order| self.hands.of(order));
+        match whose {
+            Some(whose) => {
+                let end = if words.ends_with('.') { "" } else { "." };
+                format!("{words}{end} {}", whose.words())
+            }
+            None => words,
         }
     }
 

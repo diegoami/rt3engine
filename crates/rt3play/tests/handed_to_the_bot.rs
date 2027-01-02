@@ -233,7 +233,7 @@ fn a_game_goes_to_the_bot_and_back_as_often_as_one_likes() {
     assert!(first > own.len(), "the bot did something");
 
     // What came on sale while one watched is no news.
-    assert_eq!(window.host.new_engines(), None);
+    assert!(window.host.new_things().is_empty());
     // It is a player's window again: time runs, orders are taken, and it can be handed over.
     let back = window.host.session().tick();
     window.clock.run(Speed::VeryFast, now);
@@ -269,6 +269,11 @@ fn a_game_goes_to_the_bot_and_back_as_often_as_one_likes() {
     let games = shelf.games(None);
     assert_eq!(games.len(), 1);
     assert_eq!(games[0].bot, None, "it is the player's");
+    assert_eq!(games[0].played, rt3ctl::whose::Played::Bot, "in part");
+    let whose = rt3ctl::whose::hands(&pair.checkpoint);
+    use rt3ctl::whose::Whose::{Bot, You};
+    let at = [0, own.len()].map(|order| whose.of(order));
+    assert_eq!(at, [Some(You), Some(Bot)]);
     let window = open(&pair, &home);
     assert_eq!(window.host.session().state_digest(), digest);
     assert_eq!(window.host.orders(), orders);
@@ -441,6 +446,6 @@ fn the_button_is_always_to_be_seen() {
         );
         window.chrome.set_watching(None);
         let label = window.chrome.label_of(ASK);
-        assert_eq!(label.as_deref(), Some("Let the bot play"));
+        assert_eq!(label.as_deref(), Some("Bot plays"));
     }
 }

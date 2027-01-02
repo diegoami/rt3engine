@@ -14,11 +14,13 @@ use crate::railway::{CompanyCounts, CompanyRow, Holder, StationView, WorksPage, 
 use crate::skin::Face;
 use crate::text;
 
-const EMBLEMS: &str = "CompanyLogo.imb";
-/// So many emblems there are, each in two pictures.
-const KINDS: u32 = 18;
+pub(super) const EMBLEMS: &str = "CompanyLogo.imb";
+/// So many emblems there are.
+pub(super) const KINDS: u32 = 36;
 /// The original's paintings of buildings are so wide for their height.
 pub(super) const PAINTING: f64 = 393.0 / 171.0;
+/// A portrait is so wide for its height.
+pub(super) const FACE: f64 = 51.0 / 60.0;
 /// So many years show as bars.
 const BARS: usize = 9;
 
@@ -180,27 +182,41 @@ fn key(row: &WorksRow, column: usize) -> Key {
     }
 }
 
-/// The picture of a company's emblem. Declared: the player has the original's first, and the
-/// others go by their numbers.
-fn emblem(holder: &Holder) -> Option<usize> {
-    let nth = match holder {
-        Holder::Nobody => return None,
-        Holder::Player => 0,
-        Holder::Other(id, _) => 1 + id % (KINDS - 1),
-    };
-    Some(2 * nth as usize)
-}
-
-/// The emblem of a company by its number; that of the player's for `None`.
-pub(super) fn emblem_of(company: Option<u32>) -> (&'static str, usize) {
-    let holder = match company {
-        None => Holder::Player,
-        Some(id) => Holder::Other(id, String::new()),
-    };
-    (EMBLEMS, emblem(&holder).unwrap_or(0))
-}
-
 impl Chrome {
+    /// The emblem of a company by its number; that of the player's for `None`. Declared: who
+    /// chose none has the original's first, and the others go by their numbers, past the
+    /// player's.
+    pub(super) fn emblem_of(&self, company: Option<u32>) -> (&'static str, usize) {
+        let own = u32::from(self.railway.emblem.unwrap_or(0)) % KINDS;
+        let nth = match company {
+            None => own,
+            Some(id) => (own + 1 + id % (KINDS - 1)) % KINDS,
+        };
+        (EMBLEMS, nth as usize)
+    }
+
+    fn emblem(&self, holder: &Holder) -> Option<(&'static str, usize)> {
+        match holder {
+            Holder::Nobody => None,
+            Holder::Player => Some(self.emblem_of(None)),
+            Holder::Other(id, _) => Some(self.emblem_of(Some(*id))),
+        }
+    }
+
+    /// A character's portrait, as high as its place, at its left. How wide it is: nothing
+    /// without the installation's art.
+    pub(super) fn draw_face(&self, frame: &mut Frame, face: u8, r: Rect) -> i64 {
+        let Some(portrait) = self.skin.portrait(face) else {
+            return 0;
+        };
+        let wide = (r.h as f64 * FACE).round() as i64;
+        let (at, size) = ((r.x, r.y), Some((wide, r.h)));
+        match self.skin.image(frame, &self.board, portrait, at, size) {
+            true => wide,
+            false => 0,
+        }
+    }
+
     /// The industries of the page that shows, in their order.
     pub(super) fn works_listed(&self) -> Vec<&WorksRow> {
         let all = self.works_of(self.works_page);
@@ -560,7 +576,7 @@ impl Chrome {
             let size = Some((h, h));
             let place = (name.x, r.y + (r.h - h) / 2);
             self.skin
-                .image(frame, &self.board, emblem_of(company), place, size);
+                .image(frame, &self.board, self.emblem_of(company), place, size);
             name.x += h + self.art(12.0);
             name.w -= h + self.art(12.0);
         }
@@ -693,13 +709,16 @@ impl Chrome {
                 self.cell(frame, at[BACK], (0, 1), &back, (ink, true));
             }
         }
-        if let Some(picture) = emblem(&one.holder).filter(|_| at.len() > OWNER) {
+        if let Some(picture) = self.emblem(&one.holder).filter(|_| at.len() > OWNER) {
             let h = r.h - self.art(22.0);
             let place = (at[OWNER].right() - h, r.y + (r.h - h) / 2);
-            let shown =
-                (self.skin).image(frame, &self.board, (EMBLEMS, picture), place, Some((h, h)));
+            let shown = (self.skin).image(frame, &self.board, picture, place, Some((h, h)));
             if !shown {
-                let words = if picture == 0 { "yours" } else { "taken" };
+                let words = if one.holder == Holder::Player {
+                    "yours"
+                } else {
+                    "taken"
+                };
                 self.cell(frame, at[OWNER], (0, 1), words, (NOTE, true));
             }
         }

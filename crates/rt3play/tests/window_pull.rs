@@ -169,7 +169,9 @@ fn dispatch(window: &mut Window, t_ms: u64) {
     }
     window.click_control(Control::Dispatch, t_ms + 200);
     settle(window, t_ms + 240);
-    assert!(window.host.railway().pace.is_none(), "it stands at a stop");
+    // From a stop where nothing waits it goes at once.
+    let pace = window.host.railway().pace.unwrap_or_default();
+    assert!(pace.is_empty() || pace.starts_with("0 of "), "{pace}");
 }
 
 #[test]
@@ -364,6 +366,27 @@ fn a_line_over_the_alps_says_what_its_grade_means() {
         return;
     };
     window.click_control(Control::Start, 50);
+    let said = over_the_alps(window);
+    assert!(said.iter().any(|one| one.contains("it climbs")), "{said:?}");
+}
+
+/// The same in the original's sandbox, which has no goal, no briefing and no events.
+#[test]
+fn a_line_is_laid_and_run_in_a_sandbox() {
+    let dir = Dir::new("alps-sandbox");
+    let size = (WIDTH, HEIGHT);
+    let Some(window) = Installed::open_sandbox(&dir.0, "Crossing the Alps", size) else {
+        eprintln!("RT3_HOME unset; skipping the sandbox in the Alps");
+        return;
+    };
+    // An engine of 1930 has the strength for that slope.
+    let said = over_the_alps(window);
+    let fast = |one: &String| one.contains("that is all it can do");
+    assert!(said.iter().any(fast), "{said:?}");
+}
+
+/// What is said of the train on its way.
+fn over_the_alps(mut window: Window) -> Vec<String> {
     settle(&mut window, 52);
     window.read_on(54);
     use engine::track::{distance, TrackWorld};
@@ -460,5 +483,5 @@ fn a_line_over_the_alps_says_what_its_grade_means() {
     said.sort();
     said.dedup();
     println!("{said:#?}");
-    assert!(said.iter().any(|one| one.contains("it climbs")), "{said:?}");
+    said
 }

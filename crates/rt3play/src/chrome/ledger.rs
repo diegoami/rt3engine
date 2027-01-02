@@ -8,13 +8,14 @@ use std::cmp::Ordering;
 
 use raster2d::Frame;
 
-use super::lists::{emblem_of, PAINTING};
+use super::lists::{FACE, PAINTING};
 use super::paint::{self, DARK};
 use super::*;
 use crate::railway::{LedgerLine, LedgerPage, LedgerPicture};
 
 /// The original's book, and its ribbon.
 const BOOK: &str = "Ledger_Inside.imb";
+const COVER: &str = "Ledger_Front.imb";
 const EXTRA: &str = "Ledger_Extra.imb";
 const RIBBON: usize = 10;
 
@@ -51,17 +52,116 @@ fn curve_ink(column: usize) -> Rgb {
 impl Chrome {
     /// The book, while it is open.
     pub(super) fn ledger_rect(&self) -> Option<Rect> {
-        (self.cargo.ledger && self.railway.express).then(|| {
-            let v = self.viewport;
-            let size = self.skin.size(&self.board, BOOK, 0);
-            let (w, h) = size.unwrap_or((self.art(BOOK_SIZE.0), self.art(BOOK_SIZE.1)));
-            Rect {
-                x: v.x + (v.w - w) / 2,
-                y: v.y + self.art(6.0),
-                w,
-                h,
+        (self.cargo.ledger && self.has_ledger()).then(|| self.book_rect())
+    }
+
+    /// Whether the game keeps books.
+    pub(super) fn has_ledger(&self) -> bool {
+        self.railway.express
+    }
+
+    /// Where the book lies, open or closed.
+    pub(super) fn book_rect(&self) -> Rect {
+        let v = self.viewport;
+        let size = self.skin.size(&self.board, BOOK, 0);
+        let (w, h) = size.unwrap_or((self.art(BOOK_SIZE.0), self.art(BOOK_SIZE.1)));
+        Rect {
+            x: v.x + (v.w - w) / 2,
+            y: v.y + self.art(6.0),
+            w,
+            h,
+        }
+    }
+
+    /// The closed book as the year ends (#764): its cover with the year in golden figures, and
+    /// the ribbon.
+    pub(super) fn cover_buttons(&self) -> Vec<Placed> {
+        let book = self.book_rect();
+        let ribbon = self.ribbon_rect(book);
+        let cover = Rect {
+            h: ribbon.y - book.y,
+            ..book
+        };
+        let place = |control, rect, label: &str| Placed {
+            control,
+            rect,
+            label: label.to_string(),
+        };
+        vec![
+            place(Control::NewLook, cover, "Open the ledger"),
+            place(Control::LeaveNew, ribbon, "Exit"),
+        ]
+    }
+
+    pub(super) fn draw_cover(&self, frame: &mut Frame, year: i32, state: &ChromeState) {
+        let book = self.book_rect();
+        let figures = year.to_string();
+        if self
+            .skin
+            .image(frame, &self.board, (COVER, 0), (book.x, book.y), None)
+        {
+            // The picture of a nought is the third of the bag.
+            let digits: Vec<usize> = (figures.bytes().filter(u8::is_ascii_digit))
+                .map(|digit| usize::from(digit - b'0') + 2)
+                .collect();
+            let size = |digit: &usize| self.skin.size(&self.board, COVER, *digit);
+            let wide: i64 = digits.iter().filter_map(size).map(|(w, _)| w).sum();
+            // Under the name of the game, as in the original's picture.
+            let mut x = book.x + (book.w * 52 / 100) - wide / 2;
+            for digit in digits {
+                let Some((w, h)) = size(&digit) else { continue };
+                let y = book.y + book.h * 51 / 100 - h / 2;
+                self.skin
+                    .image(frame, &self.board, (COVER, digit), (x, y), None);
+                x += w;
             }
-        })
+        } else {
+            paint::fill(frame, book, paint::WOOD);
+            paint::edge(frame, book, paint::NOTE);
+            self.centred(frame, Face::Large, &figures, book, paint::NOTE);
+        }
+        let step = self.skin.line(&self.board, Face::Body);
+        let foot = Rect {
+            y: book.y + book.h * 80 / 100,
+            h: step,
+            ..book
+        };
+        let ink = match self.hover == Some(Control::NewLook) {
+            true => paint::NOTE,
+            false => paint::MUTED,
+        };
+        self.centred(frame, Face::Body, "Click to open the ledger", foot, ink);
+        for placed in self.cover_buttons() {
+            if placed.control == Control::LeaveNew {
+                self.draw_ribbon(frame, &placed, state);
+            }
+        }
+    }
+
+    fn ribbon_rect(&self, book: Rect) -> Rect {
+        let ribbon = self.skin.size(&self.board, EXTRA, RIBBON);
+        let (w, h) = ribbon.unwrap_or((self.art(104.0), self.art(120.0)));
+        Rect {
+            x: book.x + book.w / 10,
+            y: self.ledger_page(book).bottom() + self.art(24.0),
+            w,
+            h,
+        }
+    }
+
+    /// The red ribbon that closes the book.
+    fn draw_ribbon(&self, frame: &mut Frame, placed: &Placed, state: &ChromeState) {
+        let at = (placed.rect.x, placed.rect.y);
+        let ribbon = (EXTRA, RIBBON);
+        if self.skin.image(frame, &self.board, ribbon, at, None) {
+            let words = Rect {
+                h: placed.rect.h * 3 / 4,
+                ..placed.rect
+            };
+            self.centred(frame, Face::Body, &placed.label, words, paint::NOTE);
+        } else {
+            self.draw_control(frame, placed, state);
+        }
     }
 
     /// The page inside the book: right of its rings and inside its edges.
@@ -212,8 +312,12 @@ impl Chrome {
                 (wide, self.line_height())
             }
             LedgerPicture::Emblem(company) => {
-                sized(emblem_of(*company))?;
+                sized(self.emblem_of(*company))?;
                 (high, high)
+            }
+            LedgerPicture::Portrait(face) => {
+                sized(self.skin.portrait(*face)?)?;
+                ((high as f64 * FACE).round() as i64, high)
             }
             LedgerPicture::Building(model) => {
                 self.skin.building(model)?;
@@ -241,8 +345,11 @@ impl Chrome {
             }
             LedgerPicture::Emblem(company) => {
                 let (at, size) = ((row.x, y), Some((h, h)));
-                let emblem = emblem_of(*company);
+                let emblem = self.emblem_of(*company);
                 self.skin.image(frame, &self.board, emblem, at, size);
+            }
+            LedgerPicture::Portrait(face) => {
+                self.draw_face(frame, *face, Rect { y, h, ..row });
             }
             LedgerPicture::Building(model) => {
                 if let Some(painting) = self.skin.building(model) {
@@ -340,15 +447,7 @@ impl Chrome {
         }
         // They stand beside the page, on the cover, and leave the rows alone.
         placed.extend(self.arrows(self.scrollbar(Roll::Cargo), Control::CargoScroll));
-        let ribbon = self.skin.size(&self.board, EXTRA, RIBBON);
-        let (w, h) = ribbon.unwrap_or((self.art(104.0), self.art(120.0)));
-        let rect = Rect {
-            x: book.x + book.w / 10,
-            y: page.bottom() + self.art(24.0),
-            w,
-            h,
-        };
-        placed.push(place(Control::LeaveCargo, rect));
+        placed.push(place(Control::LeaveCargo, self.ribbon_rect(book)));
         placed
     }
 
@@ -386,19 +485,7 @@ impl Chrome {
                         self.underline(frame, &placed.label, placed.rect, hover);
                     }
                 }
-                Control::LeaveCargo => {
-                    let at = (placed.rect.x, placed.rect.y);
-                    let ribbon = (EXTRA, RIBBON);
-                    if self.skin.image(frame, &self.board, ribbon, at, None) {
-                        let words = Rect {
-                            h: placed.rect.h * 3 / 4,
-                            ..placed.rect
-                        };
-                        self.centred(frame, Face::Body, &placed.label, words, paint::NOTE);
-                    } else {
-                        self.draw_control(frame, &placed, state);
-                    }
-                }
+                Control::LeaveCargo => self.draw_ribbon(frame, &placed, state),
                 // Drawn with the list.
                 Control::SortLedger(_) | Control::LedgerRow(_) => {}
                 _ => self.draw_control(frame, &placed, state),

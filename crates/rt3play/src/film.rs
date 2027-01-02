@@ -10,6 +10,7 @@ use raster2d::Frame;
 use rt3_kit::profile::Profile;
 use rt3ctl::diary;
 use rt3ctl::session_cmd::{Choice, Recording};
+use rt3ctl::whose;
 
 use crate::chrome::Chrome;
 use crate::clock::{SessionClock, Speed};
@@ -120,7 +121,7 @@ pub fn film(film: Film, out: &mut Takes) -> Result<Filmed, String> {
                 profile: film.profile,
                 ..Choice::default()
             };
-            let written = diary::beside(&checkpoint);
+            let written = (diary::beside(&checkpoint), whose::hands(&checkpoint));
             let kept = Recording::read(checkpoint, log, film.path, choice)
                 .map_err(|refusal| refusal.to_string())?;
             let skin = Rc::new(Skin::of(kept.root.as_deref(), false));
@@ -135,7 +136,7 @@ pub fn film(film: Film, out: &mut Takes) -> Result<Filmed, String> {
     };
     println!("{}", film.renderer.draw(&mut host));
     // Days go by in seconds there, and at night little is to be seen.
-    host.set_light(true, 0, None);
+    host.set_light(Some(12), 0, None);
     let mut watch = watch.for_film();
     chrome.put_away(film.bare, 0);
     chrome.nobody_is_there();
@@ -247,6 +248,7 @@ fn of_the_bot(
         map,
         level: Default::default(),
         computer_players: 0,
+        start_year: None,
         seed,
     };
     let skin = Rc::new(Skin::of(Some(root), false));
@@ -287,20 +289,28 @@ pub(crate) fn stage(
     Ok((chrome, host))
 }
 
-/// The builds that were taken back, and what took them back: tries that a film leaves out.
-pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
-    let mut standing = Vec::new();
-    let mut gone = BTreeSet::new();
-    for (index, one) in orders.iter().enumerate() {
-        match one.order {
-            SessionOrder::BuildTrackPath(_)
+/// Whether an order is a build that [`SessionOrder::RemoveLastBuild`] takes back.
+pub(crate) fn can_be_taken_back(order: &SessionOrder) -> bool {
+    matches!(
+        order,
+        SessionOrder::BuildTrackPath(_)
             | SessionOrder::LayTrack { .. }
             | SessionOrder::DoubleTrack { .. }
             | SessionOrder::Electrify { .. }
             | SessionOrder::BuildStation { .. }
             | SessionOrder::BuildTracksideStation { .. }
             | SessionOrder::BuildStationOnTrack { .. }
-            | SessionOrder::BuildService { .. } => standing.push(index),
+            | SessionOrder::BuildService { .. }
+    )
+}
+
+/// The builds that were taken back, and what took them back: tries that a film leaves out.
+pub(crate) fn taken_back(orders: &[TimedOrder]) -> BTreeSet<usize> {
+    let mut standing = Vec::new();
+    let mut gone = BTreeSet::new();
+    for (index, one) in orders.iter().enumerate() {
+        match one.order {
+            ref order if can_be_taken_back(order) => standing.push(index),
             SessionOrder::RemoveLastBuild => {
                 gone.insert(index);
                 gone.extend(standing.pop());

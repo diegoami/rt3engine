@@ -30,26 +30,26 @@ pub(crate) struct Past {
 }
 
 /// A number, so that it is read again to the last bit.
-fn exact(number: f64) -> Value {
+pub(super) fn exact(number: f64) -> Value {
     json!(format!("{number:?}"))
 }
 
-fn number(value: &Value) -> Option<f64> {
+pub(super) fn number(value: &Value) -> Option<f64> {
     value.as_str()?.parse().ok()
 }
 
-fn at(place: WorldPoint) -> Value {
+pub(super) fn at(place: WorldPoint) -> Value {
     json!(place.map(|part| format!("{part:?}")))
 }
 
-fn place(value: &Value) -> Option<WorldPoint> {
+pub(super) fn place(value: &Value) -> Option<WorldPoint> {
     let [x, z] = value.as_array()?.as_slice() else {
         return None;
     };
     Some([number(x)?, number(z)?])
 }
 
-fn whole(value: &Value) -> Option<usize> {
+pub(super) fn whole(value: &Value) -> Option<usize> {
     usize::try_from(value.as_u64()?).ok()
 }
 
@@ -60,7 +60,7 @@ fn pair(value: &Value) -> Option<[usize; 2]> {
     Some([whole(a)?, whole(b)?])
 }
 
-fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+pub(super) fn list<T>(value: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     value.as_array()?.iter().map(read).collect()
 }
 
@@ -145,6 +145,7 @@ impl Player {
                 "closed": town.closed.map(|(id, price)| json!([id, exact(price)])),
                 // A stop at an industry stands after the towns of the map.
                 "works": town.works.map(|_| at(town.at)),
+                "made": town.made.iter().map(|(cargo, loads)| json!([cargo, exact(*loads)])).collect::<Vec<_>>(),
                 "industry": town.works.and_then(|id| there(&works, id)),
             })
         });
@@ -261,6 +262,7 @@ impl Player {
                 closed: None,
                 // One that is closed has no number that any has.
                 works: Some(own.unwrap_or(usize::MAX)),
+                made: Vec::new(),
             });
         }
         let named = |(town, kept): (&Town, &Value)| kept["name"] == town.name.as_str();
@@ -310,6 +312,13 @@ impl Player {
             let was = place(&kept["station"]);
             town.station = was.and_then(|_| find(&stations, &kept["station"]).or_else(gone));
             stood.extend(town.station.zip(was));
+            // One that was written by a version that did not know it has none.
+            let made = maybe(&kept["made"], |all| {
+                list(all, |one| {
+                    Some((one[0].as_str()?.to_string(), number(&one[1])?))
+                })
+            });
+            town.made = made?.unwrap_or_default();
             town.shut = kept["shut"].as_bool()?;
             town.closed = maybe(&kept["closed"], |one| {
                 Some((i32::try_from(one[0].as_i64()?).ok()?, number(&one[1])?))

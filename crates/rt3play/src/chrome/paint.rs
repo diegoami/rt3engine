@@ -4,6 +4,7 @@
 use raster2d::{Frame, Rgb};
 
 use super::places::{self, Closed};
+use super::plan::PlanDo;
 use super::{Camera, Chrome, ChromeState, Control, Overview, Pane, Placed, Rect, Region, Roll};
 use super::{BRIEFING_NEXT, SHEET_BOTTOM, SHEET_TOP};
 use crate::clock::Speed;
@@ -90,7 +91,7 @@ const WAY: Rgb = [255, 226, 96];
 const MOST_GOODS: usize = 4;
 
 /// How a control is drawn beside its picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Look {
     pub active: bool,
     pub hovered: bool,
@@ -225,7 +226,7 @@ pub(super) fn take_words(card: &TakeCard) -> Vec<(String, Rgb)> {
 }
 
 /// Conditions of a medal that the objective's pane has room for.
-const ROOM_FOR_STEPS: usize = 8;
+pub(super) const ROOM_FOR_STEPS: usize = 8;
 
 impl Chrome {
     /// The window's frame: the world's frame in the viewport, with the
@@ -256,6 +257,7 @@ impl Chrome {
         }
         self.draw_watching(frame, state);
         self.draw_log(frame, state);
+        self.draw_plan(frame);
         self.draw_sheets(frame, state);
         if let Some(placed) = self.way_back() {
             self.draw_control(frame, &placed, state);
@@ -404,7 +406,7 @@ impl Chrome {
     }
 
     /// How a control looks now.
-    fn look(&self, control: Control, state: &ChromeState) -> Look {
+    pub(super) fn look(&self, control: Control, state: &ChromeState) -> Look {
         let active = match control {
             Control::Tool(Tool::Select) => false,
             Control::Tool(tool) => state.tool == tool,
@@ -413,6 +415,7 @@ impl Chrome {
             Control::Speed(speed) => !state.paused && state.speed == speed,
             Control::View(projection) => state.projection == projection,
             Control::File => self.file,
+            Control::Who(who) => (who == super::Who::Together) == self.together,
             Control::Log => self.log_open(),
             Control::Focus(index) => self.selected == Some(index),
             Control::Only(_) => true,
@@ -502,7 +505,13 @@ impl Chrome {
             self.centred(frame, Face::Body, &placed.label, r, ink);
             return;
         }
-        if matches!(placed.control, Control::FindGoal(_) | Control::Fold(false)) {
+        if matches!(
+            placed.control,
+            Control::FindGoal(_)
+                | Control::Bank(crate::railway::BankPage::Country(_))
+                | Control::Fold(false)
+        ) && placed.label.is_empty()
+        {
             // The objective's pane writes the row, and the line of it itself.
             return;
         }
@@ -512,6 +521,10 @@ impl Chrome {
         }
         if let Control::Priority(id) = placed.control {
             self.draw_priority(frame, id, r, look);
+            return;
+        }
+        if let Control::HeadFor(stop) = placed.control {
+            self.draw_way(frame, stop, r, look);
             return;
         }
         if let Control::Train(id) = placed.control {
@@ -613,6 +626,7 @@ impl Chrome {
             Control::TableScroll(by) => self.arrow(frame, Roll::Table, by, down),
             Control::BankScroll(by) => self.arrow(frame, Roll::Bank, by, down),
             Control::LogScroll(by) => self.arrow(frame, Roll::Log, by, down),
+            Control::Plan(PlanDo::Scroll(by)) => self.arrow(frame, Roll::Plan, by, down),
             Control::TurnTrain(by) => {
                 let place = if by < 0 { 143 } else { 145 } + usize::from(down);
                 let (at, size) = ((r.x, r.y), Some((r.w, r.h * 3 / 4)));
@@ -708,6 +722,11 @@ impl Chrome {
     fn game_control(&self, frame: &mut Frame, id: u16, r: Rect, down: bool) -> bool {
         self.skin
             .control(frame, &self.board, ("Game", id), r.array(), down)
+    }
+
+    /// The original's felt over a rectangle.
+    pub(super) fn felt(&self, frame: &mut Frame, r: Rect) -> bool {
+        self.game_image(frame, FELT_SHEET, r)
     }
 
     fn game_image(&self, frame: &mut Frame, index: usize, r: Rect) -> bool {
@@ -841,7 +860,7 @@ impl Chrome {
     }
 
     /// A lamp: a lit disc, or a dark one with a ring.
-    fn lamp(&self, frame: &mut Frame, x: i64, y: i64, lit: bool) {
+    pub(super) fn lamp(&self, frame: &mut Frame, x: i64, y: i64, lit: bool) {
         let radius = self.art(10.0).max(3);
         for row in -radius..=radius {
             for col in -radius..=radius {
@@ -876,6 +895,12 @@ impl Chrome {
         let words =
             both.find(|words| self.skin.width(&self.board, Face::Body, words) <= right - left);
         let words = words.unwrap_or_else(|| next.clone());
+        // While the bot asks, that is what to do next.
+        let hint = self.plan_hint();
+        // Once the game is decided that is what there is to say.
+        let advises = next.starts_with("Next:") || next.starts_with("Your trains are at work");
+        let hint = hint.or_else(|| self.together_hint(state.paused).filter(|_| advises));
+        let words = hint.unwrap_or(words);
         let (face, lines) = self.next_lines(&words);
         let line = self.skin.line(&self.board, face);
         let mut y = (self.viewport.y - line * lines.len() as i64) / 2;
@@ -1280,30 +1305,49 @@ impl Chrome {
         self.button(frame, &button, look);
     }
 
-    /// The active service: the train, what it is doing, and its stops in
-    /// order, the current one marked. A new draft is never shown here.
-    fn draw_service(&self, frame: &mut Frame) {
-        let railway = &self.railway;
+    /// Where the active service is told, beside the button for its priority.
+    fn told_room(&self) -> Rect {
         let room = self.service_room();
-        let button = railway.owned.and_then(|id| self.priority_button(id, room));
+        let button = (self.railway.owned).and_then(|id| self.priority_button(id, room));
         let before = button.map_or(0, |_| self.art(36.0));
-        let room = Rect {
+        Rect {
             x: room.x + before,
             w: room.w - before,
             ..room
-        };
+        }
+    }
+
+    /// Which stops of a long way are shown: so many, with the one it goes to among them.
+    fn stops_shown(&self) -> std::ops::Range<usize> {
+        const MOST: usize = 5;
+        let route = &self.railway.route;
+        let bound = route.iter().position(|stop| stop.current).unwrap_or(0);
+        let first = bound
+            .saturating_sub(1)
+            .min(route.len().saturating_sub(MOST));
+        first..route.len().min(first + MOST)
+    }
+
+    /// The active service: the train and what it is doing, its stops in order, each with room
+    /// for its arrow, and what else is to be said, as far as there is room; and which of the
+    /// lines are the stops.
+    fn service_lines(&self) -> (Vec<(String, Rgb)>, std::ops::Range<usize>) {
+        let railway = &self.railway;
         let mut lines = Vec::new();
+        let mut stops = 0..0;
         match (&railway.status, railway.owned) {
             (Some(status), _) => {
                 lines.push((status.clone(), NOTE));
+                let shown = self.stops_shown();
+                stops = lines.len()..lines.len() + shown.len();
+                for index in shown {
+                    let stop = &railway.route[index];
+                    let ink = if stop.current { INK } else { MUTED };
+                    lines.push((format!("{}) {}", index + 1, stop.name), ink));
+                }
                 lines.push((railway.consist.clone(), MUTED));
                 lines.extend(railway.pace.iter().map(|pace| (pace.clone(), INK)));
                 lines.extend(railway.takes.iter().map(|takes| (takes.clone(), INK)));
-                for (index, stop) in railway.route.iter().enumerate() {
-                    let mark = if stop.current { "> " } else { "   " };
-                    let ink = if stop.current { INK } else { MUTED };
-                    lines.push((format!("{mark}{}) {}", index + 1, stop.name), ink));
-                }
                 lines.extend(railway.earnings.iter().map(|line| (line.clone(), INK)));
                 if railway.following {
                     lines.push(("The view follows it.".to_string(), KEPT));
@@ -1319,7 +1363,124 @@ impl Chrome {
                 MUTED,
             )),
         }
-        self.paragraphs(frame, room, &lines);
+        (lines, stops)
+    }
+
+    /// How large the arrow before a stop is: as high as a line.
+    fn heading_size(&self) -> (i64, i64) {
+        let h = self.skin.line(&self.board, Face::Body) - self.art(4.0);
+        (h * 3 / 2, h)
+    }
+
+    /// The rows of that on the pane, as far as there is room: where each is, and which stop it
+    /// is of. A stop has one row, behind its arrow.
+    fn service_rows(&self) -> Vec<(Rect, String, Rgb, Option<usize>)> {
+        let (lines, stops) = self.service_lines();
+        let room = self.told_room();
+        let line = self.skin.line(&self.board, Face::Body);
+        let pad = self.art(16.0);
+        let behind = self.heading_size().0 + self.art(8.0);
+        let first = self.stops_shown().start;
+        let mut row = Rect {
+            x: room.x + pad,
+            y: room.y + self.art(6.0),
+            w: room.w - 2 * pad,
+            h: line,
+        };
+        let mut rows = Vec::new();
+        for (nth, (words, ink)) in lines.into_iter().enumerate() {
+            let stop = stops.contains(&nth).then(|| first + nth - stops.start);
+            let broken = match stop {
+                Some(_) => {
+                    let wide = row.w - behind;
+                    let short = self.skin.cut_short(&self.board, Face::Body, &words, wide);
+                    vec![short.into_owned()]
+                }
+                None => self.skin.wrap(&self.board, Face::Body, &words, row.w),
+            };
+            for words in broken {
+                if row.bottom() > room.bottom() {
+                    return rows;
+                }
+                rows.push((row, words, ink, stop));
+                row.y += line;
+            }
+        }
+        rows
+    }
+
+    /// The arrows before the stops of the train that is looked at, as in the original: a click
+    /// sends it there at once.
+    pub(super) fn heading_buttons(&self) -> Vec<Placed> {
+        let (w, h) = self.heading_size();
+        let rows = self.service_rows().into_iter();
+        rows.filter_map(|(row, _, _, stop)| {
+            Some(Placed {
+                control: Control::HeadFor(stop?),
+                rect: Rect {
+                    y: row.y + (row.h - h) / 2,
+                    w,
+                    h,
+                    ..row
+                },
+                label: String::new(),
+            })
+        })
+        .collect()
+    }
+
+    /// The arrow of a stop: green where the train goes, grey before the others.
+    fn draw_way(&self, frame: &mut Frame, stop: usize, r: Rect, look: Look) {
+        const ARROWS: &str = "TrainDetail.imb";
+        let bound = self.railway.route.get(stop).is_some_and(|one| one.current);
+        let picture = (ARROWS, usize::from(!bound));
+        let (at, size) = ((r.x, r.y), Some((r.w, r.h)));
+        if !self.skin.image(frame, &self.board, picture, at, size) {
+            let words = if bound { ">" } else { "-" };
+            self.centred(
+                frame,
+                Face::Body,
+                words,
+                r,
+                if bound { KEPT } else { MUTED },
+            );
+        }
+        if look.hovered && !bound {
+            wash(frame, r, KEPT, 110);
+        }
+    }
+
+    /// The active service, the current stop marked by its arrow. A new draft is never shown
+    /// here.
+    fn draw_service(&self, frame: &mut Frame) {
+        let railway = &self.railway;
+        let room = self.told_room();
+        let (lines, _) = self.service_lines();
+        // The star of a train that set a record, at the end of its first line.
+        let trains = railway.trains.iter();
+        let mut famous = trains.filter(|train| Some(train.id) == railway.owned);
+        if let (Some(train), Some((words, _))) = (famous.next(), lines.first()) {
+            let line = self.skin.line(&self.board, Face::Body);
+            let wide = self.skin.width(&self.board, Face::Body, words) + self.art(8.0);
+            let at = Rect {
+                x: (room.x + wide).min(room.right() - line),
+                h: line,
+                ..room
+            };
+            self.draw_star(frame, train, at);
+        }
+        for (row, words, ink, stop) in self.service_rows() {
+            let behind = stop.map_or(0, |_| self.heading_size().0 + self.art(8.0));
+            let (at, end) = ((row.x + behind, row.y), room.right());
+            self.skin
+                .write(frame, &self.board, Face::Body, &words, at, ink, end);
+        }
+        // Also where they are no buttons: with one train, and for one who watches.
+        for placed in self.heading_buttons() {
+            if let Control::HeadFor(stop) = placed.control {
+                self.draw_way(frame, stop, placed.rect, Look::default());
+            }
+        }
     }
 
     /// The station's dial: its axis as the view shows it, its front end
@@ -1372,6 +1533,13 @@ impl Chrome {
             y - step
         };
         let Some(objective) = &state.objective else {
+            if self.railway.sandbox.is_some() {
+                let free = "A sandbox: build and run as you like, for nothing costs anything.";
+                write(frame, free, room.x, INK, edge);
+                let none = "The map asks for nothing, and there is no medal to win.";
+                write(frame, none, room.x, MUTED, edge);
+                return;
+            }
             write(
                 frame,
                 "No objective: build and run as you like.",
@@ -1446,7 +1614,7 @@ impl Chrome {
             let mut at = 0;
             for (column, (words, done)) in row.iter().enumerate() {
                 let x = room.x + column as i64 * room.w / columns as i64;
-                let find = Control::FindGoal(line * columns + column);
+                let find = self.of_condition(line * columns + column);
                 let ink = match (self.hover == Some(find), *done) {
                     (true, _) => NOTE,
                     (false, true) => INK,
@@ -1638,6 +1806,7 @@ impl Chrome {
                 Control::Train(id) => self.train_told(id),
                 Control::Priority(id) => self.priority_told(id),
                 Control::Station(id) => self.station_told(id),
+                Control::Plan(what) => self.plan_told(what),
                 Control::Works(works) => self.works_told(works),
                 Control::PickIndustry(index) => self.type_told(index),
                 _ => None,
@@ -1900,7 +2069,8 @@ impl Chrome {
         let words = self.banner()?;
         let v = self.viewport;
         let pad = self.art(14.0);
-        let end = self.log_rect().map_or(v.right(), |panel| panel.x);
+        let beside = self.log_rect().or(self.plan_rect());
+        let end = beside.map_or(v.right(), |panel| panel.x);
         let face = Face::Large;
         let room = end - v.x - 4 * pad;
         let lines = self.skin.wrap(&self.board, face, words, room);
@@ -1952,11 +2122,7 @@ impl Chrome {
             self.centred(frame, Face::Large, title, Rect { h: large, ..page }, ink);
             page.y += large;
             page.h -= large;
-            let words = [
-                self.outcome_words.clone().unwrap_or_default(),
-                state.objective.clone().unwrap_or_default(),
-            ];
-            self.page(frame, page, &words.map(|words| (words, INK)));
+            self.page(frame, page, &self.result_words(state));
         }
         self.draw_cargo_desk(frame, state);
         self.draw_bank(frame, state);
@@ -1989,6 +2155,8 @@ impl Chrome {
             let words = [(asks, NOTE), (name, INK), (empty, MUTED)];
             self.page(frame, self.sheet_page(sheet), &words);
         }
+        self.draw_novelty(frame, state);
+        self.draw_founding(frame, state);
         if let Some(sheet) = self.rights_rect() {
             self.draw_frame(frame, sheet);
             self.page(frame, self.sheet_page(sheet), &self.rights_words());
@@ -2131,6 +2299,21 @@ impl Chrome {
         }
     }
 
+    /// What stands under the outcome's title.
+    fn result_words(&self, state: &ChromeState) -> Vec<(String, Rgb)> {
+        let words = [self.outcome_words.clone(), state.objective.clone()];
+        let words = words.map(|words| (words.unwrap_or_default(), INK));
+        let medal = self.medal_words().map(|words| (words, NOTE));
+        medal.into_iter().chain(words).collect()
+    }
+
+    /// How many pixels are left under them, while the sheet is shown.
+    pub fn result_spare(&self, state: &ChromeState) -> Option<i64> {
+        let mut page = self.sheet_page(self.result_rect()?);
+        page.h -= self.skin.line(&self.board, Face::Large);
+        Some(self.spare(page, &self.result_words(state)))
+    }
+
     /// How many pixels are left on the briefing's page: less than none when a line of it
     /// is not shown.
     pub fn briefing_spare(&self, state: &ChromeState) -> i64 {
@@ -2216,6 +2399,13 @@ impl Chrome {
                     (true, None) if !state.trains.is_empty() => {
                         format!("You have {cash}, and your trains earn from the first day.")
                     }
+                    (true, None) if self.together => format!(
+                        "You have {cash}. The bot sits beside you: it proposes, and you choose."
+                    ),
+                    (true, None) if self.partner && self.width >= super::WIDE_ENOUGH => format!(
+                        "You have {cash}. New here? Click Together at the top: the bot proposes, \
+                         and you choose."
+                    ),
                     (true, None) => format!(
                         "You have {cash}. Join two near towns first, and let a train earn the rest."
                     ),
@@ -2239,6 +2429,8 @@ impl Chrome {
                         "Give your trains their stops (the train hammer)."
                     } else if !next {
                         ""
+                    } else if self.together {
+                        "Click Start, and it shows you what it would do first."
                     } else if !state.trains.is_empty() {
                         "Look at your railway, build on from it, and start the clock when you are \
                          ready."

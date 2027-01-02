@@ -875,6 +875,23 @@ impl Session {
     /// The largest holders of a company that are players, by their names, those with most
     /// first, and the shares nobody of them has.
     pub fn holders_of(&self, company: u32) -> (Vec<(String, i64)>, i64) {
+        let (held, public) = self.players_with(company);
+        let names = held.into_iter().filter_map(|(player, shares)| {
+            let rivals = self.rivals.as_ref()?;
+            Some((rivals.name_of(player.unwrap_or(YOU)), shares))
+        });
+        (names.collect(), public)
+    }
+
+    /// The character that the map gives the player's own seat, nought where it gives none.
+    pub fn own_character(&self) -> Option<u8> {
+        let seats = self.rivals.as_ref()?.start.map.players.iter();
+        let mut own = seats.filter(|one| one.id as i32 == YOU);
+        own.next().map(|one| one.character)
+    }
+
+    /// The same by the players' numbers, `None` for the one who plays.
+    pub fn players_with(&self, company: u32) -> (Vec<(Option<i32>, i64)>, i64) {
         let (Some(rivals), Some(one)) = (&self.rivals, self.listed(company)) else {
             return (Vec::new(), 0);
         };
@@ -884,9 +901,9 @@ impl Session {
         let own = runs.and_then(|player| Some((player, self.own_shares(player)?.1)));
         held.extend(own.filter(|(_, shares)| *shares > 0));
         held.sort_by_key(|(player, shares)| (-shares, *player));
-        let names = held.into_iter();
-        let names = names.map(|(player, shares)| (rivals.name_of(player), shares));
-        (names.collect(), one.public)
+        let held = held.into_iter();
+        let held = held.map(|(player, shares)| (Some(player).filter(|one| *one != YOU), shares));
+        (held.collect(), one.public)
     }
 }
 

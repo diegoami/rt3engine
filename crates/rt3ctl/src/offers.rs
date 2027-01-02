@@ -49,7 +49,11 @@ fn shown(session: &Session) -> Vec<String> {
         Voice::Event(id) => session.event(id),
         _ => None,
     });
-    let words = |text: &Vec<u8>| String::from_utf8_lossy(text).into_owned();
+    let words = |text: &Vec<u8>| {
+        text.iter()
+            .map(|byte| char::from(*byte))
+            .collect::<String>()
+    };
     let texts = events.flat_map(|event| [words(&event.text), words(&event.headline)]);
     texts.collect()
 }

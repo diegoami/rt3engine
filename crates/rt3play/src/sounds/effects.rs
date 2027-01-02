@@ -12,6 +12,7 @@ use sound::Clip;
 
 use crate::chrome::{Chrome, Control, MenuDo};
 use crate::clock::Speed;
+use crate::film::can_be_taken_back;
 use crate::launch::{Launcher, Target};
 use crate::SessionHost;
 
@@ -213,6 +214,8 @@ fn button(control: Control) -> Button {
             MenuDo::Slower
             | MenuDo::Faster
             | MenuDo::Smaller
+            | MenuDo::Earlier
+            | MenuDo::Later
             | MenuDo::Larger
             | MenuDo::Darker
             | MenuDo::Brighter
@@ -234,7 +237,14 @@ fn button(control: Control) -> Button {
         | Control::KeepTrain
         | Control::ReplaceNow
         | Control::UpgradeNow
+        | Control::NewLook
+        | Control::NewTrains
+        | Control::NewName
+        | Control::LeaveNew
         | Control::NameNow
+        | Control::FoundNow
+        | Control::LeaveFounding
+        | Control::Found
         | Control::LeaveName => Button::Dialog,
         Control::Train(_)
         | Control::Works(_)
@@ -269,6 +279,24 @@ fn of_order(order: &SessionOrder) -> Option<Effect> {
         SessionOrder::Deal(Deal::SellShares(_) | Deal::SellSharesOf { .. }) => Effect::SellShares,
         _ => return None,
     })
+}
+
+/// What is heard of orders that were given at once. What the bot builds to look and takes back
+/// in the same breath is not heard.
+fn of_orders<'a>(orders: impl Iterator<Item = &'a SessionOrder>) -> impl Iterator<Item = Effect> {
+    let mut left: Vec<&SessionOrder> = Vec::new();
+    for order in orders {
+        let built = left.iter().rposition(|one| can_be_taken_back(one));
+        match built.filter(|_| *order == SessionOrder::RemoveLastBuild) {
+            Some(built) => {
+                left.remove(built);
+            }
+            None => left.push(order),
+        }
+    }
+    let mut heard: Vec<Effect> = left.into_iter().filter_map(of_order).collect();
+    heard.dedup();
+    heard.into_iter()
 }
 
 /// What was there at the last look.
@@ -324,6 +352,7 @@ fn of_target(target: Target) -> Button {
             Button::StartRow
         }
         Target::Level
+        | Target::WithTheBot
         | Target::FewerComputerPlayers
         | Target::MoreComputerPlayers
         | Target::Number
@@ -375,9 +404,7 @@ impl Ear {
                 heard.push(Effect::Time.into());
             }
             let orders = host.orders().iter().skip(was.orders);
-            let mut built: Vec<Effect> = orders.filter_map(|one| of_order(&one.order)).collect();
-            built.dedup();
-            heard.extend(built.into_iter().map(Heard::from));
+            heard.extend(of_orders(orders.map(|one| &one.order)).map(Heard::from));
             if now.refusal.is_some() && now.refusal != was.refusal {
                 heard.push(Effect::Refused.into());
             }
@@ -407,6 +434,24 @@ impl Ear {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_built_to_look_and_taken_back_at_once_is_not_heard() {
+        let station = SessionOrder::BuildTracksideStation {
+            at: [0.0; 2],
+            heading: 0.0,
+            size: Default::default(),
+        };
+        let back = SessionOrder::RemoveLastBuild;
+        let heard = |orders: &[&SessionOrder]| of_orders(orders.iter().copied()).collect();
+        let none: Vec<Effect> = heard(&[&station, &back, &station, &back]);
+        assert!(none.is_empty(), "{none:?}");
+        let one: Vec<Effect> = heard(&[&station, &station, &back]);
+        assert_eq!(one, [Effect::Build]);
+        // What the player takes back later is.
+        let back: Vec<Effect> = heard(&[&back]);
+        assert_eq!(back, [Effect::TakeDown]);
+    }
 
     #[test]
     fn money_rings_by_how_much_it_is() {
