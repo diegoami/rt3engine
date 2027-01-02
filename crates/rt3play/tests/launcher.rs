@@ -1411,7 +1411,7 @@ fn a_game_of_the_campaign_is_begun_together_with_the_bot() {
     use rt3play::launch::campaign::STAGES;
     let Some(home) = home() else { return };
     let temp = Temp::new("campaign-with-the-bot");
-    for index in 0..STAGES.len() {
+    for (index, stage) in STAGES.iter().enumerate() {
         let mut screen = launcher(temp.shelf(), Ok(home.clone()));
         click(&mut screen, Target::Campaign);
         click(&mut screen, Target::Stage(index));
@@ -1421,10 +1421,10 @@ fn a_game_of_the_campaign_is_begun_together_with_the_bot() {
         }
         let started = start(&mut screen, Target::Play).expect("a game");
         let beside = started.pair.beside();
-        assert_eq!(beside.is_some(), can, "{}", STAGES[index].map);
+        assert_eq!(beside.is_some(), can, "{}", stage.map);
         assert!(started.pair.is_of_the_campaign());
         let why = rt3ctl::player::why_not(started.host.session());
-        assert_eq!(why.is_none(), can, "{}: {why:?}", STAGES[index].map);
+        assert_eq!(why.is_none(), can, "{}: {why:?}", stage.map);
     }
 }
 
