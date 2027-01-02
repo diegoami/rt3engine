@@ -1161,7 +1161,8 @@ impl Together {
         let Some(deed) = did else {
             choice.lines = before.lines_of(step, after, &tried.orders);
             choice.words = step.summary(&choice.lines, &tried.orders);
-            choice.why = step.why().to_string();
+            choice.name = step.name(&choice.lines, &tried.orders);
+            choice.why = before.why_step(step, &self.month.goal, &tried.orders);
             // The vote was held on the copy, and its end is not told.
             if let Some((words, sum)) = &after.beside.offered {
                 let borrowed = choice.lines.iter().find(|line| line.starts_with("Borrow "));
@@ -1369,11 +1370,11 @@ fn beside(kind: Kind, choice: &Choice, first: &Choice) -> String {
     let (here, there) = (part(choice), part(first));
     let than = match here < there {
         true => format!(
-            "it brings {:.0} % of its price a year, and the bot's own choice {:.0} %",
+            "it brings {:.0}% of its price a year, and the bot's own choice {:.0}%",
             100.0 * here.max(0.0),
             100.0 * there
         ),
-        false => format!("it should bring {:.0} % of its price a year", 100.0 * here),
+        false => format!("it should bring {:.0}% of its price a year", 100.0 * here),
     };
     match kind {
         _ if here < 0.0 => format!("A line, if you want one.{}", loses(choice)),
@@ -1404,7 +1405,7 @@ pub(super) fn to_be_done(line: &str) -> String {
     ];
     for (was, is) in WORDS {
         if let Some(rest) = line.strip_prefix(was) {
-            return is.to_string() + rest;
+            return is.to_string() + &rest.replace(" %", "%");
         }
     }
     begun_large(line)
