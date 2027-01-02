@@ -2,7 +2,7 @@
 //! (`together.rs`). All is reckoned as the bot reckons for itself.
 
 use engine::carriage::MOST_CARS;
-use engine::session::{SessionOrder, StationSize};
+use engine::session::{IndustryView, SessionOrder, StationSize};
 use engine::track::{distance, WorldPoint};
 
 use super::month::{Month, Step};
@@ -424,6 +424,31 @@ impl Player {
             carries: carries.into_iter().take(TOLD).collect(),
             trains,
         }
+    }
+
+    /// The same of an industry; where another of its sort stands by the same town, with the side of
+    /// the sky on which it lies.
+    pub(super) fn name_of_industry(&self, one: &IndustryView) -> String {
+        let label = one.label.to_lowercase();
+        let name = self.beside_a_town(&label, one.at);
+        let twin = self.session.industries().into_iter().any(|other| {
+            let same = other.works != one.works && other.label == one.label;
+            same && self.beside_a_town(&label, other.at) == name
+        });
+        let towns = self.towns.iter().filter(|town| town.works.is_none());
+        let near = towns.min_by(|a, b| distance(a.at, one.at).total_cmp(&distance(b.at, one.at)));
+        let Some(town) = near.filter(|_| twin) else {
+            return name;
+        };
+        // North is where the second number grows, as on the small map.
+        let [east, north] = [one.at[0] - town.at[0], one.at[1] - town.at[1]];
+        let side = match (east.abs() > north.abs(), east > 0.0, north > 0.0) {
+            (true, true, _) => "east",
+            (true, false, _) => "west",
+            (false, _, true) => "north",
+            (false, _, false) => "south",
+        };
+        format!("{label} {side} of {}", town.name)
     }
 
     /// *sheep farm near Omaha*.
