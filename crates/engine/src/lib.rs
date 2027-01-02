@@ -46,6 +46,7 @@ pub mod prices;
 pub mod pull;
 pub mod rivals;
 mod rng;
+pub use rng::with_other_dice;
 pub mod route;
 pub mod rules;
 pub mod schedule;

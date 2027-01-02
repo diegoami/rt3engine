@@ -6,12 +6,12 @@ use engine::session::{SessionOrder, StationSize};
 use engine::track::{distance, WorldPoint};
 
 use super::month::{Month, Step};
-use super::together::{Deed, Nudge, TrainOf, Wish, OTHER_ENDS, TRAINS_AT_ONCE};
+use super::together::{Deed, Kind, Nudge, TrainOf, Wish, OTHER_ENDS, TRAINS_AT_ONCE};
 use super::{Plan, Player};
 use crate::goal::What;
 
 /// A deed with what it costs and what it should bring in a year.
-type Weighed = (Deed, f64, f64);
+pub(super) type Weighed = (Deed, f64, f64);
 
 impl Player {
     /// Whether the person beside it wants no line between two towns.
@@ -74,6 +74,62 @@ impl Player {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Every new line that the money does for, or every industry, whether the bot would think it worth
+    /// its price or not.
+    pub(super) fn any_of(&self, kind: Kind, month: &Month) -> Vec<Weighed> {
+        let most = self.spare() - month.saving;
+        if kind == Kind::ALine {
+            let plans = self.plans(most, None, None).into_iter();
+            let plans = plans.filter(|plan| !plan.joined && plan.net.is_finite());
+            return plans
+                .map(|plan| (Deed::line(plan, None), plan.cost, plan.net))
+                .collect();
+        }
+        if (self.session.industry_rules()).is_none_or(|rules| rules.bars_buying) {
+            return Vec::new();
+        }
+        let all = self.industry_within(&month.goal, month.left, (0.0, most), |_| true);
+        let all = all.into_iter().filter(|one| self.expected(one) > 0.0);
+        all.map(|one| {
+            let price = one.price.unwrap_or(0) as f64;
+            (Deed::Works(one.works), price, self.expected(&one))
+        })
+        .collect()
+    }
+
+    /// A line that brings nothing is no reason for a dear train: then the cheapest locomotive, with
+    /// as many cars as lose least.
+    pub(super) fn with_a_fitting_train(&self, deed: Deed) -> Deed {
+        let Deed::Line(plan, _) = &deed else {
+            return deed;
+        };
+        if plan.net >= 0.0 {
+            return deed;
+        }
+        let offers = self
+            .offers
+            .iter()
+            .filter(|one| self.can_run(one, plan.ends));
+        let cheapest = offers.min_by(|a, b| a.price.total_cmp(&b.price));
+        let Some(cheapest) = cheapest.map(|one| one.name.clone()) else {
+            return deed;
+        };
+        let net = |one: &Deed| match one {
+            Deed::Line(plan, _) => plan.net,
+            _ => f64::NEG_INFINITY,
+        };
+        let trains = (1..=MOST_CARS).filter_map(|cars| {
+            let train = [Nudge::Locomotive(cheapest.clone()), Nudge::Cars(cars)];
+            self.changed(&deed, &train).ok()
+        });
+        // Of two that lose the same the shorter one.
+        let best = trains.reduce(|best, one| match net(&one) > net(&best) {
+            true => one,
+            false => best,
+        });
+        best.unwrap_or(deed)
     }
 
     /// What does most for what the medal asks for and lacks, the best with the highest number.

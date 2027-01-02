@@ -9,12 +9,14 @@
 //! Beside it stand choices of another kind, each tried on a copy too: what the game would refuse
 //! is not shown. All forecasts are the bot's own.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use engine::money::Deal;
 use engine::session::{Asked, Outcome, Session, SessionOrder, StationSize};
 use engine::track::WorldPoint;
 
+use super::choices::Weighed;
 use super::month::{Month, Step};
 use super::shunned::{self, Shunned, Shuns};
 use super::stops::Stop;
@@ -28,6 +30,13 @@ const A_QUARTER: u32 = 3;
 /// What brings more, or costs less, is another choice only from so much on: *declared*.
 const MORE: f64 = 1.15;
 const LESS: f64 = 0.7;
+/// Besides waiting so many choices are shown.
+const MOST_CHOICES: usize = 4;
+/// What was left to wait so many times in a row rests for so many months, unless its price or what it
+/// brings is another by more than so much: *declared*.
+const WAITS: u32 = 2;
+const RESTS: u32 = 6;
+const ANOTHER: f64 = 0.2;
 /// So many of a kind are tried on a copy before it is given up.
 const TRIES: usize = 3;
 /// The most trains that one answer buys, and the most other ends that are named for a train.
@@ -125,6 +134,10 @@ pub enum Kind {
     ForTheMedal,
     /// The next best for its price, where nothing of the others is to be had.
     NextBest,
+    /// The best new line, and the best industry, where nothing of the others is one: also where the
+    /// bot would not think it worth its price.
+    ALine,
+    AnIndustry,
     /// Nothing now. It may be proposed again next month.
     Wait,
     /// An answer to a question of the map, 1 for its first.
@@ -149,13 +162,17 @@ pub struct Choice {
     /// A few words for a row of a list: *Lyon - Marseille*.
     pub name: String,
     pub words: String,
+    /// The same where it is several things: a line for each, such as what becomes of each train.
+    pub lines: Vec<String>,
+    /// One sentence or two.
     pub why: String,
-    /// What it takes from the company's cash today.
+    /// What it takes from the company's cash today; for an offer for another company what that costs
+    /// if it is taken.
     pub price: f64,
     /// What it should bring in a year, by the bot's forecast: **after** all that running it costs
     /// (fuel, the upkeep of trains, track and stations, an industry's own costs), and **before**
     /// interest, dividends and what the locomotive loses in worth. So it is on one scale for
-    /// every kind. For a line or a train it is the mean of ten years, for what lies there is
+    /// every kind but a loan, where it is the interest, and less than nothing. For a line or a train it is the mean of ten years, for what lies there is
     /// fetched once and prices come together; for an industry it is what it earned of late.
     pub a_year: Option<f64>,
     /// The price by that.
@@ -271,6 +288,9 @@ pub(super) struct Wish {
     pub second: bool,
 }
 
+/// What a deed is about: its sort, and the two places or the industry.
+type Matter = (u8, [usize; 2]);
+
 /// Something that can be put in the bot's place.
 #[derive(Debug, Clone)]
 pub(super) enum Deed {
@@ -289,7 +309,7 @@ impl Deed {
     }
 
     /// Two of the same kind are the same where this is.
-    fn what(&self) -> (u8, [usize; 2]) {
+    fn what(&self) -> Matter {
         match self {
             Deed::Line(plan, _) => {
                 let [a, b] = plan.ends;
@@ -322,6 +342,15 @@ pub(super) struct Open {
     then: Option<(Box<Open>, Answer)>,
 }
 
+/// Something that was left to wait, as it stood then.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Waited {
+    pub times: u32,
+    pub until: u32,
+    pub price: f64,
+    pub a_year: f64,
+}
+
 /// The bot beside a person. It belongs to the thread that made it.
 pub struct Together {
     pub(super) bot: Player,
@@ -345,6 +374,8 @@ pub struct Together {
     pub(super) begun: bool,
     /// It read the accounts on the last day of this month.
     pub(super) learned: bool,
+    /// What was left to wait.
+    pub(super) waited: BTreeMap<String, Waited>,
     /// What it did without a word since it told last.
     pub(super) did: Vec<String>,
 }
@@ -394,6 +425,7 @@ impl Together {
             handed: false,
             begun: false,
             learned: false,
+            waited: BTreeMap::new(),
             did: Vec::new(),
         }
     }
@@ -754,14 +786,15 @@ impl Together {
 
     fn ask(&mut self, step: Step, area: Area, own: Tried) {
         let mut first = self.describe(step, &own);
+        if self.rests(step, &first) {
+            self.step = self.bot.pass_over(step, &mut self.month, false);
+            return;
+        }
         let did = own.bot.beside.did.clone();
         let did = did.filter(|_| matches!(step, Step::Grow(_) | Step::Industry(_)));
         let mut choices = Vec::new();
         let mut deeds = vec![did.clone()];
-        for (kind, deed, choice) in self.others(step, did.as_ref(), &first) {
-            if kind == Kind::ForTheMedal && first.medal.is_some() && choice.medal == first.medal {
-                continue;
-            }
+        for (_, deed, choice) in self.others(step, did.as_ref(), &first) {
             choices.push(choice);
             deeds.push(Some(deed));
         }
@@ -874,6 +907,7 @@ impl Together {
             Answer::Take(nth) | Answer::Changed(nth, _) => match waits(*nth) {
                 None => return Err((Box::new(open), Refused::NoSuchChoice)),
                 Some(true) => {
+                    self.let_wait(step, &open.proposal.choices[0]);
                     self.step = self.bot.pass_over(step, &mut self.month, false);
                     return Ok(());
                 }
@@ -904,8 +938,35 @@ impl Together {
             self.ask_the_map(event, Some((Box::new(open), answer)));
             return Ok(());
         }
+        self.waited
+            .remove(&what_waits(step, &open.proposal.choices[0]));
         self.take(tried.or(open.own).expect("the step was tried"));
         Ok(())
+    }
+
+    /// Whether something was left to wait again and again, and stands now as it stood then.
+    fn rests(&self, step: Step, first: &Choice) -> bool {
+        let known = self.waited.get(&what_waits(step, first));
+        known.is_some_and(|known| {
+            let same = |was: f64, is: f64| (is - was).abs() <= ANOTHER * was.abs();
+            known.times >= WAITS
+                && self.bot.month() < known.until
+                && same(known.price, first.price)
+                && same(known.a_year, first.a_year.unwrap_or(0.0))
+        })
+    }
+
+    fn let_wait(&mut self, step: Step, first: &Choice) {
+        let until = self.bot.month() + RESTS;
+        let what = what_waits(step, first);
+        let times = self.waited.get(&what).map_or(0, |known| known.times);
+        let waited = Waited {
+            times: times + 1,
+            until,
+            price: first.price,
+            a_year: first.a_year.unwrap_or(0.0),
+        };
+        self.waited.insert(what, waited);
     }
 
     /// Writes down what is not wanted for a year: what was shown, or else the step.
@@ -942,70 +1003,115 @@ impl Together {
 
     // ---- other choices -----------------------------------------------------
 
-    /// What else could be done in a step, each of another kind, and each tried.
+    /// What else could be done in a step, each of another kind, and each tried. Where money can go
+    /// into a line or into industry, one of each is among them if there is any.
     fn others(&self, step: Step, own: Option<&Deed>, first: &Choice) -> Vec<(Kind, Deed, Choice)> {
         let Some(own) = own else {
             return Vec::new();
         };
         let weighed = self.bot.weighed(step, &self.month);
-        let mut known = vec![own.what()];
         let mut found: Vec<(Kind, Deed, Choice)> = Vec::new();
+        // What could not be had, whatever kind it was tried for.
+        let failed = RefCell::new(BTreeSet::from([own.what()]));
         let (price, a_year) = (first.price, first.a_year.unwrap_or(0.0));
-        let mut kinds: [(Kind, Vec<(Deed, f64)>); 3] = [
+        type Rank<'a> = &'a dyn Fn(&Weighed) -> Option<f64>;
+        let ranked = |rank: Rank<'_>| {
+            let all = weighed
+                .iter()
+                .filter_map(|one| Some((one.0.clone(), rank(one)?)));
+            all.collect::<Vec<_>>()
+        };
+        let kinds = [
             (
                 Kind::ForTheMedal,
                 self.bot.for_the_medal(&self.month, &weighed),
             ),
-            (Kind::MostProfit, Vec::new()),
-            (Kind::Cheapest, Vec::new()),
+            (
+                Kind::MostProfit,
+                ranked(&|(_, _, net)| (*net > MORE * a_year.max(0.0)).then_some(*net)),
+            ),
+            (
+                Kind::Cheapest,
+                ranked(&|(_, cost, _)| (*cost < LESS * price && *cost > 0.0).then_some(-cost)),
+            ),
         ];
-        for (deed, cost, net) in &weighed {
-            if *net > MORE * a_year.max(0.0) {
-                kinds[1].1.push((deed.clone(), *net));
-            }
-            if *cost < LESS * price && *cost > 0.0 {
-                kinds[2].1.push((deed.clone(), -*cost));
-            }
-        }
-        for (kind, mut all) in kinds {
-            all.sort_by(|a, b| b.1.total_cmp(&a.1));
-            all.retain(|(deed, _)| !known.contains(&deed.what()));
-            for (deed, _) in all.into_iter().take(TRIES) {
-                let Ok(tried) = self.try_deed(&deed) else {
-                    continue;
-                };
-                let mut choice = self.describe_deed(kind, &tried);
-                // With the lists of its stations open it can be less than it looked.
-                let holds = match kind {
+        for (kind, all) in kinds {
+            found.extend(
+                self.best_of(kind, all, &failed, &found, |choice| match kind {
+                    // With the lists of its stations open it can be less than it looked.
                     Kind::MostProfit => choice.a_year.unwrap_or(0.0) > MORE * a_year.max(0.0),
                     Kind::Cheapest => choice.price < LESS * price && choice.a_year > Some(0.0),
-                    _ => choice.medal.is_some(),
-                };
-                if !holds {
-                    continue;
-                }
-                choice.nudges = self.nudges_of(&deed);
-                known.push(deed.what());
-                found.push((kind, deed, choice));
-                break;
-            }
+                    _ => choice.medal.is_some() && choice.medal != first.medal,
+                }),
+            );
         }
+        let rate = |(_, cost, net): &Weighed| Some(net / cost.max(1.0));
         if found.is_empty() {
-            let rate = |one: &(Deed, f64, f64)| one.2 / one.1.max(1.0);
-            let mut all: Vec<_> = weighed
-                .iter()
-                .filter(|one| one.0.what() != own.what())
-                .collect();
-            all.sort_by(|a, b| rate(b).total_cmp(&rate(a)));
-            let tried = all.into_iter().take(TRIES).find_map(|(deed, ..)| {
-                let tried = self.try_deed(deed).ok()?;
-                let mut choice = self.describe_deed(Kind::NextBest, &tried);
-                choice.nudges = self.nudges_of(deed);
-                (choice.a_year > Some(0.0)).then(|| (Kind::NextBest, deed.clone(), choice))
+            let all = ranked(&rate);
+            let pays = |choice: &Choice| choice.a_year > Some(0.0);
+            found.extend(self.best_of(Kind::NextBest, all, &failed, &found, pays));
+        }
+        type Is = fn(&Deed) -> bool;
+        let sides: [(Kind, Is); 2] = [
+            (
+                Kind::ALine,
+                |one| matches!(one, Deed::Line(plan, _) if !plan.joined),
+            ),
+            (Kind::AnIndustry, |one| matches!(one, Deed::Works(_))),
+        ];
+        for (kind, is) in sides {
+            if is(own) || found.iter().any(|one| is(&one.1)) {
+                continue;
+            }
+            let most = self.bot.spare() - self.month.saving;
+            let any = self.bot.any_of(kind, &self.month);
+            // A way is often longer than it looked: then one that costs far less is tried too.
+            let one = [1.0, LESS].into_iter().find_map(|part| {
+                let all = any.iter().filter(|one| one.1 <= part * most);
+                let all = all.map(|(deed, cost, net)| (deed.clone(), net / cost.max(1.0)));
+                self.best_of(kind, all.collect(), &failed, &found, |_| true)
             });
-            found.extend(tried);
+            let Some(mut one) = one else {
+                continue;
+            };
+            one.2.why = beside(kind, &one.2, first);
+            // It is worth more here than a second thing of the same sort.
+            while found.len() + 2 > MOST_CHOICES {
+                found.pop();
+            }
+            found.push(one);
         }
         found
+    }
+
+    /// The best of some, by their numbers, that can be had and for which `holds` says so; none that
+    /// is there already.
+    fn best_of(
+        &self,
+        kind: Kind,
+        mut all: Vec<(Deed, f64)>,
+        failed: &RefCell<BTreeSet<Matter>>,
+        found: &[(Kind, Deed, Choice)],
+        holds: impl Fn(&Choice) -> bool,
+    ) -> Option<(Kind, Deed, Choice)> {
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        all.retain(|(deed, _)| {
+            let same = found.iter().any(|one| one.1.what() == deed.what());
+            !same && !failed.borrow().contains(&deed.what())
+        });
+        all.into_iter().take(TRIES).find_map(|(deed, _)| {
+            let deed = self.bot.with_a_fitting_train(deed);
+            let Ok(tried) = self.try_deed(&deed) else {
+                failed.borrow_mut().insert(deed.what());
+                return None;
+            };
+            let mut choice = self.describe_deed(kind, &tried);
+            if !holds(&choice) {
+                return None;
+            }
+            choice.nudges = self.nudges_of(&deed);
+            Some((kind, deed, choice))
+        })
     }
 
     /// A choice as it is with some changes.
@@ -1026,16 +1132,15 @@ impl Together {
         let step = self.step.expect("a question is of a step");
         let mut choice = self.describe(step, tried);
         choice.kind = kind;
-        choice.why = match kind {
-            Kind::MostProfit => format!("It should bring the most in a year.{}", part_of(&choice)),
-            Kind::Cheapest => format!(
-                "It costs the least of what is worth it.{}",
-                part_of(&choice)
-            ),
-            Kind::ForTheMedal => "It brings the medal nearest.".to_string(),
-            Kind::NextBest => format!("The next best for its price.{}", part_of(&choice)),
-            _ => choice.why,
+        let what = match kind {
+            _ if choice.industry.is_some() && choice.train.is_none() => return choice,
+            Kind::MostProfit => "It should bring the most in a year.",
+            Kind::Cheapest => "It costs the least of what is worth it.",
+            Kind::ForTheMedal => "It brings the medal nearest.",
+            Kind::NextBest => "The next best for its price.",
+            _ => return choice,
         };
+        choice.why = format!("{what}{}", part_of(&choice));
         choice
     }
 
@@ -1054,21 +1159,15 @@ impl Together {
         let did = after.beside.did.as_ref();
         let did = did.filter(|_| matches!(step, Step::Grow(_) | Step::Industry(_)));
         let Some(deed) = did else {
-            let told = after.diary[before.diary.len().min(after.diary.len())..].iter();
-            let told = told.filter_map(|line| Some(line.split_once(": ")?.1));
-            let told = told.filter(|line| !line.starts_with("looked at "));
-            let told: Vec<String> = told.map(to_be_done).collect();
-            choice.words = match told.len() {
-                0 => step.does(tried.orders.len()),
-                1..=3 => told.join(". "),
-                more => format!("{}. And {} more", told[..2].join(". "), more - 2),
-            };
+            choice.lines = before.lines_of(step, after, &tried.orders);
+            choice.words = step.summary(&choice.lines, &tried.orders);
             choice.why = step.why().to_string();
             // The vote was held on the copy, and its end is not told.
             if let Some((words, sum)) = &after.beside.offered {
-                let borrowed = told.iter().find(|line| line.starts_with("Borrow "));
+                let borrowed = choice.lines.iter().find(|line| line.starts_with("Borrow "));
                 let borrowed = borrowed.map(|line| format!("{line}. "));
                 choice.words = borrowed.unwrap_or_default() + words;
+                choice.lines = vec![choice.words.clone()];
                 choice.price = *sum;
                 choice.medal = None;
                 let offers = |one: &SessionOrder| {
@@ -1077,6 +1176,21 @@ impl Together {
                 let end = choice.orders.iter().position(offers);
                 choice.orders.truncate(end.map_or(0, |end| end + 1));
             }
+            // How far the price of a share goes up with each lot that is bought shows as they are
+            // bought: one is told, and that there may be more.
+            let buys = |one: &SessionOrder| {
+                matches!(
+                    one,
+                    SessionOrder::Deal(Deal::BuyShares(_) | Deal::BuySharesOf { .. })
+                )
+            };
+            if let Some(first) = choice.orders.iter().position(buys) {
+                let mut nth = 0;
+                choice.orders.retain(|one| {
+                    nth += 1;
+                    !buys(one) || nth == first + 1
+                });
+            }
             if let (Step::Borrow, Some(Deed::Line(plan, _))) = (step, &after.beside.did) {
                 let [a, b] = plan.ends.map(|town| &after.towns[town].name);
                 let what = match plan.joined {
@@ -1084,7 +1198,11 @@ impl Together {
                     false => "a line",
                 };
                 choice.words += &format!(", for {what} from {a} to {b}");
-                choice.name = format!("A loan for {a} - {b}");
+                choice.lines = vec![choice.words.clone()];
+                if let Ok(bond) = before.session.quote(Deal::IssueBond) {
+                    choice.name = format!("A loan, ${}K", bond.sum / 1_000);
+                    choice.a_year = Some(-(bond.sum as f64) * bond.rate);
+                }
             }
             return choice;
         };
@@ -1145,15 +1263,31 @@ impl Together {
                 before.expected(&one)
             }
         };
+        if !matches!(deed, Deed::Works(_)) {
+            // What the map gives for a line as it is laid is no part of its price: nobody knows it
+            // before.
+            let trains = match deed {
+                Deed::Line(_, wish) => 1 + wish.more_trains,
+                _ => 1,
+            };
+            let plan = match deed {
+                Deed::Line(plan, _) => plan,
+                Deed::Stop(stop) => &stop.plan,
+                Deed::Works(_) => unreachable!("no works"),
+            };
+            let books = after.stands_for() - before.stands_for() + plan.price * trains as f64;
+            choice.price = price.max(books);
+        }
+        let price = choice.price;
         choice.a_year = Some(a_year);
         choice.years_back = (a_year > 0.0).then_some(price / a_year);
-        let beside_lines = matches!((step, deed), (Step::Grow(_), Deed::Works(_)));
-        choice.why = match beside_lines {
-            true => "What it earns stays, and a line brings less from its second year on.",
-            false => "By the bot's reckoning the best use of the money now.",
-        }
-        .to_string();
-        choice.why += &part_of(&choice);
+        choice.why = match deed {
+            Deed::Works(works) => before.why_industry(*works, &choice),
+            _ => format!(
+                "By the bot's reckoning the best use of the money now.{}",
+                part_of(&choice)
+            ),
+        };
         choice
     }
 
@@ -1211,9 +1345,12 @@ fn stayed(session: &Session, known: usize) -> Vec<SessionOrder> {
         .collect()
 }
 
-/// What it brings in a year as a part of its price.
-fn part_of(choice: &Choice) -> String {
+/// What it brings in a year as a part of its price, or that it loses money.
+pub(super) fn part_of(choice: &Choice) -> String {
     match choice.a_year {
+        Some(a_year) if a_year < 0.0 => {
+            format!(" By itself it loses ${:.0}K a year.", -a_year / 1e3)
+        }
         Some(a_year) if choice.price > 0.0 => {
             format!(
                 " {:.0} % of its price a year.",
@@ -1224,8 +1361,30 @@ fn part_of(choice: &Choice) -> String {
     }
 }
 
+/// Why a line stands beside industry, or industry beside lines.
+fn beside(kind: Kind, choice: &Choice, first: &Choice) -> String {
+    let part = |choice: &Choice| match choice.price > 0.0 {
+        true => choice.a_year.unwrap_or(0.0) / choice.price,
+        false => 0.0,
+    };
+    let (here, there) = (part(choice), part(first));
+    let than = match here < there {
+        true => format!(
+            "it brings {:.0} % of its price a year, and the bot's own choice {:.0} %",
+            100.0 * here.max(0.0),
+            100.0 * there
+        ),
+        false => format!("it should bring {:.0} % of its price a year", 100.0 * here),
+    };
+    match kind {
+        _ if here < 0.0 => format!("A line, if you want one.{}", part_of(choice)),
+        Kind::ALine => format!("A line, if you want one: {than}."),
+        _ => format!("Industry, if you want it. {}", choice.why),
+    }
+}
+
 /// A line of the diary, which tells what was done, for what is still to be decided.
-fn to_be_done(line: &str) -> String {
+pub(super) fn to_be_done(line: &str) -> String {
     const WORDS: [(&str, &str); 13] = [
         ("laid ", "Lay "),
         ("bought ", "Buy "),
@@ -1252,7 +1411,16 @@ fn to_be_done(line: &str) -> String {
     begun_large(line)
 }
 
-fn begun_large(line: &str) -> String {
+/// By what it is known that the same is proposed again: its words without the numbers in them.
+fn what_waits(step: Step, first: &Choice) -> String {
+    let letters = first.words.chars();
+    let words: String = letters
+        .filter(|one| one.is_alphabetic() || *one == ' ')
+        .collect();
+    format!("{}: {words}", step.title())
+}
+
+pub(super) fn begun_large(line: &str) -> String {
     let mut letters = line.chars();
     let first = letters.next().map(|one| one.to_uppercase().to_string());
     first.unwrap_or_default() + letters.as_str()
@@ -1263,6 +1431,7 @@ fn wait() -> Choice {
         kind: Kind::Wait,
         name: "Wait".to_string(),
         words: "Wait".to_string(),
+        lines: Vec::new(),
         why: "Nothing of this now. The bot goes on with the rest, and may ask again next month."
             .to_string(),
         price: 0.0,
@@ -1673,5 +1842,110 @@ mod tests {
             // The money that is there on the first day is not always enough.
             Err(why) => panic!("{why:?}"),
         }
+    }
+
+    /// What is proposed does not depend on dice that have not fallen. They do fall later, and the vote
+    /// on an offer for a company falls on the copy: that one is not told.
+    #[test]
+    fn a_copy_tells_nothing_of_dice_that_have_not_fallen() {
+        use engine::with_other_dice;
+        let Some(mut game) = begun("Britain", 462) else {
+            return;
+        };
+        let mut offers = 0;
+        for _ in 0..30 {
+            let mut next = game.go_on();
+            while let Some(asked) = next {
+                let kept = game.bot.keep();
+                let mut votes = BTreeSet::new();
+                for other in 1..4 {
+                    let (again, vote) = with_other_dice(other, || {
+                        let mut again = Together::again(&game.session, &kept).unwrap();
+                        let again_asked = again.go_on(&game.session).proposal;
+                        let open = again.open.as_ref().unwrap();
+                        let own = open.own.as_ref().map(|own| own.bot.session.state_digest());
+                        (again_asked, own)
+                    });
+                    assert_eq!(again.as_ref(), Some(&asked));
+                    votes.insert(vote);
+                }
+                let first = &asked.choices[0];
+                if first.words.contains("Offer $") {
+                    for word in ["in vain", "Buy ", "bought "] {
+                        assert!(!first.words.contains(word), "{}", first.words);
+                    }
+                    // Here the dice did fall on the copy.
+                    assert!(votes.len() > 1);
+                    offers += 1;
+                }
+                next = game.say(&asked, Answer::Take(0));
+            }
+            // The check can fail: a month goes otherwise with other dice.
+            let run = |other| {
+                let mut session = game.session.clone();
+                with_other_dice(other, || session.step_ticks(30));
+                session.state_digest()
+            };
+            assert_ne!(run(0), run(1));
+            game.run_on();
+        }
+        assert!(offers > 0);
+    }
+
+    /// It is a railway game: where the bot would buy industry, the best line that can be paid stands
+    /// beside it, with its own figures.
+    #[test]
+    fn a_line_stands_beside_industry() {
+        let Some(mut game) = begun("British Isles", 465) else {
+            return;
+        };
+        let asked = game.go_on().unwrap();
+        assert!(asked.choices[0].industry.is_some(), "{asked:?}");
+        let line = asked.choices.iter().find(|one| one.kind == Kind::ALine);
+        let line = line.expect("a line");
+        assert!(line.a_year.is_some() && line.train.is_some() && !line.orders.is_empty());
+        assert!(
+            line.why.starts_with("A line, if you want one"),
+            "{}",
+            line.why
+        );
+        assert!(asked.choices.len() <= MOST_CHOICES + 1);
+        let nth = asked.choices.iter().position(|one| one.kind == Kind::ALine);
+        game.say(&asked, Answer::Take(nth.unwrap()));
+        assert_eq!(game.session.trains().len(), 1);
+    }
+
+    /// What was left to wait twice in a row rests for half a year, unless it stands otherwise.
+    #[test]
+    fn what_waits_again_rests() {
+        let Some(mut game) = begun("British Isles", 465) else {
+            return;
+        };
+        let mut times: BTreeMap<String, Vec<(u32, f64, f64)>> = BTreeMap::new();
+        let mut rested = 0;
+        for month in 0..30 {
+            let mut next = game.go_on();
+            while let Some(asked) = next {
+                let first = &asked.choices[0];
+                let figures = (month, first.price, first.a_year.unwrap_or(0.0));
+                let letters = first.words.chars().filter(|one| !one.is_numeric());
+                let what = asked.title.clone() + &letters.collect::<String>();
+                let all = times.entry(what).or_default();
+                if let [.., before, last] = all.as_slice() {
+                    let same = |was: f64, is: f64| (is - was).abs() <= ANOTHER * was.abs();
+                    let same = same(last.1, figures.1) && same(last.2, figures.2);
+                    let twice = last.0 > before.0;
+                    assert!(
+                        !(same && twice) || month >= last.0 + RESTS,
+                        "{first:?} {all:?}"
+                    );
+                    rested += usize::from(month >= last.0 + RESTS);
+                }
+                all.push(figures);
+                next = game.say(&asked, Answer::Take(asked.choices.len() - 1));
+            }
+            game.run_on();
+        }
+        assert!(rested > 0, "{times:?}");
     }
 }
